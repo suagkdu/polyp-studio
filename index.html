@@ -202,7 +202,9 @@ function apiDetect(blob, confVal, iouVal) {
 /* ---------------- 本地推理（脱离电脑：模型与推理在 iPad 上完成） ---------------- */
 let ortSession = null, localReady = false, localLoading = false, localFailed = false;
 let downloadPct = -1;
+let localErrorMsg = "";
 const LOCAL_IMG = 512, LOCAL_N = 16128;
+const MODEL_SOURCES = ["./model_fp16.onnx", "./model_fp32.onnx"];
 
 function updateOfflineBar() {
   const bar = $('offlineBar'), txt = $('offlineText');
@@ -217,7 +219,10 @@ function updateOfflineBar() {
       ? '正在下载模型到本机：' + downloadPct + '%（首次约 40MB，请保持页面在前台、屏幕常亮）…'
       : '正在把模型下载到本机（首次约 40MB，请稍候）…';
   }
-  else if (localFailed) { txt.textContent = '⚠️ 本地模型加载失败，当前使用服务器推理。刷新页面重试。'; }
+  else if (localFailed) {
+    txt.innerHTML = '⚠️ 本地模型加载失败：' + (localErrorMsg || "未知错误") +
+      '　<a href="javascript:location.reload()" style="color:#2DD4BF;font-weight:600">点此重试</a>';
+  }
   else { txt.textContent = '本地推理引擎初始化中…'; }
 }
 
@@ -230,30 +235,45 @@ function refreshReady() {
 
 async function initLocalModel() {
   if (localLoading || localReady) return;
-  localLoading = true; updateOfflineBar();
+  localLoading = true; localFailed = false; localErrorMsg = ""; downloadPct = -1;
+  updateOfflineBar();
   try {
     if (!(window.ort && ort.InferenceSession)) throw new Error('推理引擎未加载');
     ort.env.wasm.wasmPaths = './';
     ort.env.wasm.numThreads = 1;
-    const resp = await fetch('./medical_best.onnx');
-    const total = Number(resp.headers.get('Content-Length')) || 0;
-    const reader = resp.body.getReader();
-    const chunks = [];
-    let received = 0;
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      chunks.push(value);
-      received += value.length;
-      if (total > 0) {
-        downloadPct = Math.min(100, Math.round(received / total * 100));
-        updateOfflineBar();
+    let lastErr = null;
+    for (const src of MODEL_SOURCES) {
+      try {
+        const resp = await fetch(src);
+        if (!resp.ok) throw new Error("下载失败 HTTP " + resp.status);
+        const total = Number(resp.headers.get("Content-Length")) || 0;
+        const reader = resp.body.getReader();
+        const chunks = [];
+        let received = 0;
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          chunks.push(value);
+          received += value.length;
+          if (total > 0) {
+            downloadPct = Math.min(100, Math.round((received / total) * 100));
+            updateOfflineBar();
+          }
+        }
+        const buf = await new Blob(chunks).arrayBuffer();
+        ortSession = await ort.InferenceSession.create(buf, { executionProviders: ["wasm"] });
+        localReady = true;
+        break;
+      } catch (err) {
+        lastErr = err;
       }
     }
-    const buf = await new Blob(chunks).arrayBuffer();
-    ortSession = await ort.InferenceSession.create(buf, { executionProviders: ['wasm'] });
-    localReady = true;
-  } catch (err) { localFailed = true; console.error('local model error', err); }
+    if (!localReady) throw lastErr || new Error("所有模型源均加载失败");
+  } catch (err) {
+    localFailed = true;
+    localErrorMsg = err && err.message ? err.message : String(err);
+    console.error("local model error", err);
+  }
   localLoading = false;
   updateOfflineBar();
   refreshReady();
