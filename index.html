@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Polyp Studio Web · 息肉智能检测</title>
+<!-- PWA：添加到主屏幕后像原生 App 一样全屏运行 -->
+<link rel="manifest" href="./manifest.json">
+<link rel="apple-touch-icon" href="./icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Polyp Studio">
+<meta name="theme-color" content="#0B0F14">
+<script src="./ort.min.js"></script>
+<style>
+  :root { --bg:#0B0F14; --panel:#121A22; --border:#1E2833; --teal:#2DD4BF; --teal-dark:#14B8A6; --text:#E6EDF3; --sub:#93A1AD; }
+  * { box-sizing:border-box; margin:0; padding:0; font-family:"PingFang SC","Microsoft YaHei",sans-serif; -webkit-tap-highlight-color:transparent; }
+  body { background:var(--bg); color:var(--text); min-height:100vh; padding:16px 12px 40px; }
+  .wrap { max-width:780px; margin:0 auto; }
+  header { display:flex; align-items:center; gap:12px; margin-bottom:14px; }
+  .logo { color:var(--teal); font-size:28px; font-weight:700; }
+  .title h1 { font-size:20px; font-weight:700; }
+  .title .sub { color:var(--sub); font-size:12px; }
+  /* 标签栏（对应桌面版侧边栏四项） */
+  .tabs { display:flex; gap:6px; margin-bottom:16px; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  .tabs button { flex:1; min-width:86px; background:var(--panel); color:var(--sub); border:1px solid var(--border); border-radius:10px; padding:11px 4px; font-size:13px; font-weight:600; cursor:pointer; white-space:nowrap; }
+  .tabs button.active { background:#122A28; color:var(--teal); border-color:var(--teal-dark); }
+  .page { display:none; }
+  .page.active { display:block; }
+  .card { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:16px; margin-bottom:14px; }
+  .card h2 { font-size:13px; color:var(--teal); margin-bottom:12px; font-weight:600; }
+  .drop { border:1.5px dashed #2A3644; border-radius:10px; padding:28px 12px; text-align:center; color:var(--sub); cursor:pointer; font-size:14px; transition:border-color .2s; }
+  .drop.over { border-color:var(--teal); color:var(--teal); }
+  .hint { color:var(--sub); font-size:12px; margin-top:6px; }
+  .row { display:flex; align-items:center; gap:10px; margin:12px 0; }
+  .row label { color:var(--sub); font-size:13px; min-width:64px; }
+  input[type=range] { flex:1; -webkit-appearance:none; height:4px; background:var(--border); border-radius:2px; outline:none; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:18px; height:18px; border-radius:50%; background:var(--bg); border:2px solid var(--teal); }
+  .val { color:var(--teal); font-weight:600; font-size:13px; min-width:40px; text-align:right; }
+  button.btn { width:100%; background:var(--teal-dark); color:#04211C; border:none; border-radius:8px; padding:13px; font-size:15px; font-weight:700; cursor:pointer; }
+  button.btn.secondary { background:transparent; color:var(--teal); border:1px solid var(--teal); }
+  button.btn:disabled { background:var(--border); color:#5C6B7A; border-color:var(--border); }
+  button.btn:not(:disabled):active { background:var(--teal); }
+  .status { color:var(--sub); font-size:12px; margin:10px 0; text-align:center; min-height:16px; }
+  .status.teal { color:var(--teal); }
+  .progress { width:100%; height:8px; background:var(--border); border-radius:4px; overflow:hidden; margin:8px 0; }
+  .progress > div { height:100%; width:0%; background:var(--teal); border-radius:4px; transition:width .2s; }
+  img.preview, video.preview, canvas.preview { max-width:100%; border-radius:8px; border:1px solid var(--border); display:block; margin:10px auto 0; background:#000; }
+  canvas.preview { width:100%; }
+  .btnrow { display:flex; gap:8px; margin-top:10px; }
+  .btnrow button { flex:1; }
+  #count { color:var(--text); font-weight:600; font-size:14px; margin:10px 0 6px; text-align:left; }
+  ul { list-style:none; text-align:left; }
+  li { display:flex; justify-content:space-between; padding:8px 10px; border-bottom:1px solid #1A242F; font-size:13px; }
+  li .cls { color:var(--teal); font-weight:600; }
+  li .conf { color:var(--sub); }
+  li.empty { color:#5C6B7A; justify-content:center; }
+  /* 批量表格 */
+  table { width:100%; border-collapse:collapse; font-size:12px; margin-top:8px; }
+  th, td { padding:7px 6px; border-bottom:1px solid #1A242F; text-align:left; }
+  th { color:var(--teal); font-weight:600; }
+  td.num { text-align:center; color:var(--text); }
+  .tblwrap { overflow-x:auto; }
+  /* 摄像头设备选择 */
+  select { flex:1; background:var(--panel); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:9px 10px; font-size:13px; outline:none; }
+  .warn { color:#F0B429; font-size:12px; line-height:1.6; margin-top:8px; }
+  video#vidResult { width:100%; border-radius:8px; border:1px solid var(--border); }
+  a.dl { display:inline-block; margin-top:10px; color:var(--teal); font-size:13px; text-decoration:none; }
+  @media (max-width:520px){ .title h1{font-size:17px;} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <span class="logo">◈</span>
+    <div class="title">
+      <h1>Polyp Studio</h1>
+      <div class="sub">息肉 / 出血 智能检测 · YOLOv5m</div>
+    </div>
+  </header>
+
+  <div class="card" id="offlineBar" style="display:none; padding:10px 14px; margin-bottom:14px; font-size:12px; color:var(--sub);">
+    <span id="offlineText">离线模式检查中…</span>
+  </div>
+
+  <div class="tabs">
+    <button data-page="image" class="active">图像检测</button>
+    <button data-page="batch">批量检测</button>
+    <button data-page="video">视频检测</button>
+    <button data-page="camera">实时摄像头</button>
+  </div>
+
+  <!-- ============ 页面 1：图像检测 ============ -->
+  <div id="page-image" class="page active">
+    <div class="card">
+      <h2>上传图片</h2>
+      <div class="drop" id="drop">点击选择图片，或将图片拖到这里</div>
+      <input type="file" id="file" accept="image/*" style="display:none">
+      <img id="preview" class="preview" alt="预览" style="display:none">
+    </div>
+    <div class="card">
+      <h2>检测设置</h2>
+      <div class="row"><label>置信度</label><input type="range" id="conf" min="5" max="95" value="25"><span class="val" id="confVal">0.25</span></div>
+      <div class="row"><label>IoU</label><input type="range" id="iou" min="10" max="95" value="45"><span class="val" id="iouVal">0.45</span></div>
+    </div>
+    <div class="status" id="imgStatus">正在初始化模型…</div>
+    <button class="btn" id="btnDetect" disabled>开始检测</button>
+    <div class="card" id="imgResultWrap" style="display:none; margin-top:14px">
+      <h2>检测结果</h2>
+      <img id="resultImg" class="preview" alt="检测结果">
+      <div id="count"></div>
+      <ul id="list"></ul>
+    </div>
+  </div>
+
+  <!-- ============ 页面 2：批量检测 ============ -->
+  <div id="page-batch" class="page">
+    <div class="card">
+      <h2>选择图片（可多选）</h2>
+      <div class="drop" id="batchDrop">点击选择多张图片，或拖入文件夹中的图片</div>
+      <input type="file" id="batchFiles" accept="image/*" multiple style="display:none">
+      <div class="hint" id="batchCount">未选择图片</div>
+    </div>
+    <div class="card">
+      <h2>批量检测设置</h2>
+      <div class="row"><label>置信度</label><input type="range" id="bConf" min="5" max="95" value="25"><span class="val" id="bConfVal">0.25</span></div>
+    </div>
+    <div class="status" id="batchStatus">等待开始…</div>
+    <div class="progress"><div id="batchBar"></div></div>
+    <button class="btn" id="btnBatch" disabled>开始批量检测</button>
+    <div class="card" id="batchResultWrap" style="display:none; margin-top:14px">
+      <h2>检测结果</h2>
+      <div id="batchSummary"></div>
+      <div class="tblwrap"><table id="batchTable"><thead><tr id="batchHead"></tr></thead><tbody id="batchBody"></tbody></table></div>
+      <button class="btn secondary" id="btnCsv" style="margin-top:10px" disabled>导出 CSV</button>
+    </div>
+  </div>
+
+  <!-- ============ 页面 3：视频检测 ============ -->
+  <div id="page-video" class="page">
+    <div class="card">
+      <h2>打开视频</h2>
+      <div class="drop" id="videoDrop">点击选择视频文件（MP4/MOV）</div>
+      <input type="file" id="videoFile" accept="video/*" style="display:none">
+      <div class="hint" id="videoName">未打开视频</div>
+    </div>
+    <canvas id="videoCanvas" class="preview" width="640" height="360"></canvas>
+    <div class="btnrow">
+      <button class="btn" id="btnPlay" disabled>播放</button>
+      <button class="btn secondary" id="btnPause" disabled>暂停</button>
+      <button class="btn secondary" id="btnStop" disabled>停止</button>
+    </div>
+    <div class="row" style="margin-top:12px"><label>实时检测</label><input type="checkbox" id="realtime" checked style="width:20px;height:20px"><span class="hint">帧叠加检测框（约 6 帧/秒）</span></div>
+    <div class="status teal" id="videoStatus">未打开视频</div>
+    <button class="btn secondary" id="btnExport" disabled>导出标注视频（完整处理）</button>
+    <div class="progress" style="display:none" id="exportBarWrap"><div id="exportBar"></div></div>
+    <div id="videoResultWrap" style="display:none" class="card">
+      <h2>标注视频</h2>
+      <video id="vidResult" controls playsinline></video>
+      <a class="dl" id="vidDl" download>下载标注视频</a>
+    </div>
+  </div>
+
+  <!-- ============ 页面 4：实时摄像头 ============ -->
+  <div id="page-camera" class="page">
+    <div class="card">
+      <h2>摄像头设置</h2>
+      <div class="row"><label>设备</label><select id="camSelect"><option value="env">后置摄像头（默认）</option><option value="user">前置摄像头</option></select></div>
+    </div>
+    <div class="btnrow">
+      <button class="btn" id="btnCamStart">开启摄像头</button>
+      <button class="btn secondary" id="btnCamStop" disabled>停止 / 释放</button>
+    </div>
+    <div class="status teal" id="camStatus">摄像头未开启</div>
+    <canvas id="camCanvas" class="preview" width="640" height="480"></canvas>
+    <div class="card" style="margin-top:12px">
+      <h2>拍照检测（iPad 备用模式）</h2>
+      <div class="drop" id="camShot">点击调用相机拍照并检测</div>
+      <input type="file" id="shotInput" accept="image/*" capture="environment" style="display:none">
+      <div class="warn" id="camWarn" style="display:none">⚠️ 实时摄像头需要 HTTPS 环境。请改用 <b>https://192.168.1.19:8443</b> 访问本页面；若摄像头仍被禁止，请先<a href="#" style="color:#2DD4BF">下载并安装信任证书</a>（安装后在 设置→通用→关于本机→证书信任设置 中打开信任）。也可用下方「拍照检测」模式。</div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ---------------- 公共 ---------------- */
+const $ = id => document.getElementById(id);
+const CLASS_NAMES = ['bleeding', 'polyp'];
+let modelReady = false;
+let conf = () => $('conf').value/100, iou = () => $('iou').value/100;
+let bConf = () => $('bConf').value/100;
+
+function apiDetect(blob, confVal, iouVal) {
+  const fd = new FormData();
+  fd.append('image', blob, 'frame.jpg');
+  fd.append('conf', confVal.toFixed(2));
+  fd.append('iou', iouVal.toFixed(2));
+  return fetch('/api/detect', { method:'POST', body: fd }).then(r => r.json());
+}
+
+/* ---------------- 本地推理（脱离电脑：模型与推理在 iPad 上完成） ---------------- */
+let ortSession = null, localReady = false, localLoading = false, localFailed = false;
+const LOCAL_IMG = 512, LOCAL_N = 16128;
+
+function updateOfflineBar() {
+  const bar = $('offlineBar'), txt = $('offlineText');
+  bar.style.display = 'block';
+  if (!window.isSecureContext) {
+    txt.innerHTML = '当前为 HTTP 连接：离线缓存与摄像头被浏览器禁用。想启用「脱离电脑」，请访问 <b>https://192.168.1.19:8443</b>，并按提示 <a href="#" style="color:#2DD4BF">下载安装信任证书</a>。';
+    return;
+  }
+  if (localReady) { txt.innerHTML = '✅ 已启用本地推理——检测在 iPad 上完成，关闭电脑也能用。'; }
+  else if (localLoading) { txt.textContent = '正在把模型下载到本机（首次约 80MB，请稍候）…'; }
+  else if (localFailed) { txt.textContent = '⚠️ 本地模型加载失败，当前使用服务器推理。刷新页面重试。'; }
+  else { txt.textContent = '本地推理引擎初始化中…'; }
+}
+
+function refreshReady() {
+  if (modelReady || localReady) {
+    $('imgStatus').textContent = (localReady ? '本地模型已就绪（离线可用）' : '模型已就绪') + '，请上传图片';
+    $('btnDetect').disabled = false;
+  }
+}
+
+async function initLocalModel() {
+  if (localLoading || localReady) return;
+  localLoading = true; updateOfflineBar();
+  try {
+    if (!(window.ort && ort.InferenceSession)) throw new Error('推理引擎未加载');
+    ort.env.wasm.wasmPaths = './';
+    ort.env.wasm.numThreads = 1;
+    const buf = await (await fetch('./medical_best.onnx')).arrayBuffer();
+    ortSession = await ort.InferenceSession.create(buf, { executionProviders: ['wasm'] });
+    localReady = true;
+  } catch (err) { localFailed = true; console.error('local model error', err); }
+  localLoading = false;
+  updateOfflineBar();
+  refreshReady();
+}
+
+function letterboxTensor(bmp) {
+  const W = bmp.width, H = bmp.height;
+  const r = Math.min(LOCAL_IMG / H, LOCAL_IMG / W);
+  const nw = Math.max(1, Math.round(W * r)), nh = Math.max(1, Math.round(H * r));
+  const left = (LOCAL_IMG - nw) >> 1, top = (LOCAL_IMG - nh) >> 1;
+  const c = document.createElement('canvas'); c.width = LOCAL_IMG; c.height = LOCAL_IMG;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.fillStyle = '#727272'; ctx.fillRect(0, 0, LOCAL_IMG, LOCAL_IMG);
+  ctx.drawImage(bmp, left, top, nw, nh);
+  const imgData = ctx.getImageData(0, 0, LOCAL_IMG, LOCAL_IMG).data;
+  const t = new Float32Array(3 * LOCAL_IMG * LOCAL_IMG);
+  for (let i = 0, p = 0; i < imgData.length; i += 4, p += 3) {
+    t[p] = imgData[i] / 255; t[p + 1] = imgData[i + 1] / 255; t[p + 2] = imgData[i + 2] / 255;
+  }
+  return { t, r, left, top, W, H };
+}
+
+function nms(boxes, scores, thr) {
+  const order = scores.map((s, i) => i).sort((a, b) => scores[b] - scores[a]);
+  const keep = [];
+  while (order.length) {
+    const i = order.shift(); keep.push(i);
+    const b = boxes[i];
+    for (let k = order.length - 1; k >= 0; k--) {
+      const j = order[k], bb = boxes[j];
+      const x1 = Math.max(b[0], bb[0]), y1 = Math.max(b[1], bb[1]);
+      const x2 = Math.min(b[2], bb[2]), y2 = Math.min(b[3], bb[3]);
+      const inter = Math.max(0, x2 - x1) * Math.max(0, y2 - y1);
+      const u = (b[2] - b[0]) * (b[3] - b[1]) + (bb[2] - bb[0]) * (bb[3] - bb[1]) - inter;
+      if (u > 0 && inter / u > thr) order.splice(k, 1);
+    }
+  }
+  return keep;
+}
+
+function decodeOutput(data, r, left, top, W, H, confThr, iouThr) {
+  const raw = [];
+  for (let n = 0; n < LOCAL_N; n++) {
+    const o = n * 7;
+    const obj = data[o + 4];
+    let cls = 0, cs = data[o + 5];
+    if (data[o + 6] > cs) { cs = data[o + 6]; cls = 1; }
+    const conf = obj * cs;
+    if (conf < confThr) continue;
+    const x = (data[o] - left) / r, y = (data[o + 1] - top) / r;
+    const w = data[o + 2] / r, h = data[o + 3] / r;
+    raw.push({ box: [x - w / 2, y - h / 2, x + w / 2, y + h / 2], cls, conf });
+  }
+  const dets = [];
+  for (const c of [0, 1]) {
+    const idx = [];
+    for (let i = 0; i < raw.length; i++) if (raw[i].cls === c) idx.push(i);
+    const b = idx.map(i => raw[i].box), s = idx.map(i => raw[i].conf);
+    nms(b, s, iouThr).forEach(k => dets.push({ box: b[k], cls: c, conf: s[k] }));
+  }
+  dets.sort((a, b) => b.conf - a.conf);
+  return dets.map(d => ({
+    class: CLASS_NAMES[d.cls] || String(d.cls),
+    conf: d.conf,
+    box: [
+      Math.max(0, Math.min(W - 1, d.box[0])),
+      Math.max(0, Math.min(H - 1, d.box[1])),
+      Math.max(0, Math.min(W - 1, d.box[2])),
+      Math.max(0, Math.min(H - 1, d.box[3])),
+    ].map(v => Math.round(v)),
+  }));
+}
+
+async function localDetect(blob, confVal, iouVal) {
+  const bmp = await createImageBitmap(blob);
+  const { t, r, left, top, W, H } = letterboxTensor(bmp);
+  const res = await ortSession.run({ images: new ort.Tensor('float32', t, [1, 3, LOCAL_IMG, LOCAL_IMG]) });
+  const detections = decodeOutput(res.output0.data, r, left, top, W, H, confVal, iouVal);
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const ctx = c.getContext('2d');
+  ctx.drawImage(bmp, 0, 0, W, H);
+  const lw = Math.max(2, W / 300);
+  ctx.lineWidth = lw; ctx.strokeStyle = '#2DD4BF'; ctx.fillStyle = '#2DD4BF';
+  ctx.font = Math.max(12, W / 40) + 'px sans-serif';
+  for (const d of detections) {
+    const [x1, y1, x2, y2] = d.box;
+    ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+    const label = d.class + ' ' + d.conf.toFixed(2);
+    const tw = ctx.measureText(label).width, th = Math.max(14, W / 36);
+    ctx.fillRect(x1, y1 - th - lw, tw + 6, th);
+    ctx.fillStyle = '#04211C'; ctx.fillText(label, x1 + 3, y1 - lw - 4); ctx.fillStyle = '#2DD4BF';
+  }
+  return { count: detections.length, detections, annotated: c.toDataURL('image/jpeg', 0.92), width: W, height: H };
+}
+
+/* 统一入口：本地推理优先，服务器兜底 */
+async function runDetection(blob, confVal, iouVal) {
+  if (localReady) return await localDetect(blob, confVal, iouVal);
+  return await apiDetect(blob, confVal, iouVal);
+}
+async function detectBoxes(blob, confVal, iouVal) {
+  if (localReady) {
+    const bmp = await createImageBitmap(blob);
+    const { t, r, left, top, W, H } = letterboxTensor(bmp);
+    const res = await ortSession.run({ images: new ort.Tensor('float32', t, [1, 3, LOCAL_IMG, LOCAL_IMG]) });
+    return decodeOutput(res.output0.data, r, left, top, W, H, confVal, iouVal);
+  }
+  const d = await apiDetect(blob, confVal, iouVal);
+  return d.detections || [];
+}
+
+/* 注册离线缓存 + 初始化本地模型 */
+if ('serviceWorker' in navigator && window.isSecureContext) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
+initLocalModel();
+
+fetch('/api/status').then(r => r.json()).then(d => {
+  if (d.ready) {
+    modelReady = true;
+    CLASS_NAMES.length = 0; CLASS_NAMES.push(...d.names);
+    refreshReady();
+  }
+}).catch(() => {
+  if (!localReady) $('imgStatus').textContent = '无法连接服务器，且本地模型未就绪';
+});
+
+/* ---------------- 标签切换 ---------------- */
+document.querySelectorAll('.tabs button').forEach(b => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('.tabs button').forEach(x => x.classList.remove('active'));
+    document.querySelectorAll('.page').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    $('page-' + b.dataset.page).classList.add('active');
+    if (b.dataset.page === 'camera') initCameraPage();
+  });
+});
+
+/* ---------------- 页面 1：图像检测 ---------------- */
+let currentFile = null;
+const drop = $('drop');
+drop.addEventListener('click', () => $('file').click());
+drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+drop.addEventListener('drop', e => {
+  e.preventDefault(); drop.classList.remove('over');
+  if (e.dataTransfer.files.length) loadFile(e.dataTransfer.files[0]);
+});
+$('file').addEventListener('change', () => { if ($('file').files.length) loadFile($('file').files[0]); });
+$('conf').addEventListener('input', () => $('confVal').textContent = ($('conf').value/100).toFixed(2));
+$('iou').addEventListener('input', () => $('iouVal').textContent = ($('iou').value/100).toFixed(2));
+$('bConf').addEventListener('input', () => $('bConfVal').textContent = ($('bConf').value/100).toFixed(2));
+
+function loadFile(f) {
+  currentFile = f;
+  $('preview').src = URL.createObjectURL(f);
+  $('preview').style.display = 'block';
+  $('imgResultWrap').style.display = 'none';
+  $('imgStatus').textContent = '图片已就绪';
+}
+function showResults(data) {
+  $('resultImg').src = data.annotated;
+  $('count').textContent = '检测到 ' + data.count + ' 个目标';
+  const ul = $('list'); ul.innerHTML = '';
+  if (data.count === 0) {
+    const li = document.createElement('li'); li.className = 'empty'; li.textContent = '未检测到目标（可尝试调低置信度）'; ul.appendChild(li);
+  } else {
+    for (const d of data.detections) {
+      const li = document.createElement('li');
+      li.innerHTML = '<span class="cls">' + d.class + '</span><span class="conf">置信度 ' + d.conf.toFixed(2) + '</span>';
+      ul.appendChild(li);
+    }
+  }
+  $('imgResultWrap').style.display = 'block';
+}
+$('btnDetect').addEventListener('click', async () => {
+  if (!modelReady) { $('imgStatus').textContent = '模型未就绪'; return; }
+  if (!currentFile) { $('imgStatus').textContent = '请先选择图片'; return; }
+  $('btnDetect').disabled = true; $('imgStatus').textContent = '检测中…';
+  try {
+    const data = await runDetection(currentFile, conf(), iou());
+    if (data.error) throw new Error(data.error);
+    showResults(data);
+    $('imgStatus').textContent = '检测完成（' + data.width + 'x' + data.height + '）· ' + (localReady ? '本地推理' : '服务器推理');
+  } catch (err) { $('imgStatus').textContent = '出错：' + err.message; }
+  finally { $('btnDetect').disabled = false; }
+});
+
+/* ---------------- 页面 2：批量检测 ---------------- */
+let batchFiles = [];
+const bdrop = $('batchDrop');
+bdrop.addEventListener('click', () => $('batchFiles').click());
+bdrop.addEventListener('dragover', e => { e.preventDefault(); bdrop.classList.add('over'); });
+bdrop.addEventListener('dragleave', () => bdrop.classList.remove('over'));
+bdrop.addEventListener('drop', e => {
+  e.preventDefault(); bdrop.classList.remove('over');
+  if (e.dataTransfer.files.length) setBatchFiles([...e.dataTransfer.files]);
+});
+$('batchFiles').addEventListener('change', () => { if ($('batchFiles').files.length) setBatchFiles([...$('batchFiles').files]); });
+
+function setBatchFiles(files) {
+  batchFiles = files.filter(f => f.type.startsWith('image/'));
+  $('batchCount').textContent = '已选择 ' + batchFiles.length + ' 张图片';
+  $('btnBatch').disabled = batchFiles.length === 0;
+}
+let batchRows = [];
+$('btnBatch').addEventListener('click', async () => {
+  if (!batchFiles.length) return;
+  $('btnBatch').disabled = true;
+  $('batchStatus').textContent = '检测中…';
+  $('batchResultWrap').style.display = 'none';
+  batchRows = [];
+  const total = batchFiles.length;
+  for (let i = 0; i < total; i++) {
+    $('batchStatus').textContent = '正在处理：' + batchFiles[i].name + '（' + (i+1) + '/' + total + '）';
+    $('batchBar').style.width = ((i) / total * 100) + '%';
+    try {
+      const data = await runDetection(batchFiles[i], bConf(), 0.45);
+      if (data.error) throw new Error(data.error);
+      const row = { name: batchFiles[i].name, total: data.count, byClass: {} };
+      for (const d of data.detections) row.byClass[d.class] = (row.byClass[d.class] || 0) + 1;
+      batchRows.push(row);
+    } catch (err) { batchRows.push({ name: batchFiles[i].name, total: 0, error: err.message, byClass: {} }); }
+  }
+    $('batchBar').style.width = '100%';
+    renderBatchTable();
+    $('batchStatus').textContent = '批量检测完成：共处理 ' + total + ' 张 · ' + (localReady ? '本地推理' : '服务器推理');
+  $('btnBatch').disabled = false;
+});
+function renderBatchTable() {
+  const total = batchRows.reduce((s, r) => s + r.total, 0);
+  $('batchSummary').textContent = '共处理 ' + batchRows.length + ' 张图片，检出 ' + total + ' 个目标';
+  const head = ['文件名', '目标总数', ...CLASS_NAMES];
+  $('batchHead').innerHTML = head.map(h => '<th>' + h + '</th>').join('');
+  const body = $('batchBody'); body.innerHTML = '';
+  for (const r of batchRows) {
+    const cells = [r.name, r.total, ...CLASS_NAMES.map(c => r.byClass[c] || 0)];
+    body.insertAdjacentHTML('beforeend', '<tr>' + cells.map((c, i) => i === 0 ? '<td>' + c + '</td>' : '<td class="num">' + c + '</td>').join('') + '</tr>');
+  }
+  $('btnCsv').disabled = false;
+  $('batchResultWrap').style.display = 'block';
+}
+$('btnCsv').addEventListener('click', () => {
+  const head = ['文件名', '目标总数', ...CLASS_NAMES];
+  const lines = [head.join(',')];
+  for (const r of batchRows) lines.push([r.name, r.total, ...CLASS_NAMES.map(c => r.byClass[c] || 0)].join(','));
+  const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = '批量检测结果_' + new Date().toISOString().slice(0,19).replace(/[-:T]/g,'') + '.csv';
+  a.click();
+});
+
+/* ---------------- 页面 3：视频检测 ---------------- */
+let videoPlaying = false, videoLoaded = false, videoInFlight = false, lastFrameTime = 0;
+const vdrop = $('videoDrop');
+vdrop.addEventListener('click', () => $('videoFile').click());
+vdrop.addEventListener('dragover', e => { e.preventDefault(); vdrop.classList.add('over'); });
+vdrop.addEventListener('dragleave', () => vdrop.classList.remove('over'));
+vdrop.addEventListener('drop', e => { e.preventDefault(); vdrop.classList.remove('over'); if (e.dataTransfer.files.length) openVideoFile(e.dataTransfer.files[0]); });
+$('videoFile').addEventListener('change', () => { if ($('videoFile').files.length) openVideoFile($('videoFile').files[0]); });
+
+let videoEl = null, videoFileRef = null;
+function openVideoFile(f) {
+  videoFileRef = f;
+  if (videoEl) { videoEl.pause(); videoEl.remove(); }
+  videoEl = document.createElement('video');
+  videoEl.playsInline = true;
+  videoEl.src = URL.createObjectURL(f);
+  videoEl.style.display = 'none';
+  videoEl.muted = true;
+  document.body.appendChild(videoEl);
+  videoEl.addEventListener('loadedmetadata', () => {
+    const c = $('videoCanvas');
+    c.width = videoEl.videoWidth; c.height = videoEl.videoHeight;
+    videoLoaded = true;
+    $('videoName').textContent = f.name + '（' + videoEl.videoWidth + 'x' + videoEl.videoHeight + '）';
+    $('btnPlay').disabled = false; $('btnStop').disabled = false; $('btnExport').disabled = false;
+    drawVideoFrame();
+  });
+  videoEl.addEventListener('ended', () => { videoPlaying = false; $('btnPlay').disabled = false; $('btnPause').disabled = true; });
+}
+function drawVideoFrame() {
+  if (!videoLoaded) { requestAnimationFrame(drawVideoFrame); return; }
+  const c = $('videoCanvas'), ctx = c.getContext('2d');
+  if (videoPlaying && !videoEl.paused && !videoEl.ended) {
+    ctx.drawImage(videoEl, 0, 0, c.width, c.height);
+    const now = performance.now();
+    if ($('realtime').checked && !videoInFlight && (now - lastFrameTime) > 150) {
+      lastFrameTime = now; videoInFlight = true;
+      c.toBlob(blob => {
+        if (!blob) { videoInFlight = false; return; }
+        detectBoxes(blob, conf(), iou()).then(dets => {
+          drawBoxesOnCanvas(ctx, dets, c.width, c.height);
+          const fps = 1000 / (performance.now() - now);
+          $('videoStatus').textContent = '实时检测 FPS ' + fps.toFixed(1) + ' · ' + c.width + 'x' + c.height;
+        }).catch(()=>{}).finally(() => { videoInFlight = false; });
+      }, 'image/jpeg', 0.9);
+    }
+  }
+  requestAnimationFrame(drawVideoFrame);
+}
+function drawBoxesOnCanvas(ctx, dets, w, h) {
+  const lw = Math.max(2, w / 300);
+  ctx.lineWidth = lw; ctx.strokeStyle = '#2DD4BF'; ctx.fillStyle = '#2DD4BF'; ctx.font = Math.max(12, w/40) + 'px sans-serif';
+  for (const d of dets) {
+    const [x1, y1, x2, y2] = d.box;
+    ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+    const label = d.class + ' ' + d.conf.toFixed(2);
+    const tw = ctx.measureText(label).width;
+    ctx.fillRect(x1, y1 - lw - Math.max(14, w/36), tw + 6, Math.max(14, w/36));
+    ctx.fillStyle = '#04211C';
+    ctx.fillText(label, x1 + 3, y1 - lw - 4);
+    ctx.fillStyle = '#2DD4BF';
+  }
+}
+$('btnPlay').addEventListener('click', () => { if (videoEl) { videoEl.play(); videoPlaying = true; $('btnPlay').disabled = true; $('btnPause').disabled = false; } });
+$('btnPause').addEventListener('click', () => { if (videoEl) { videoEl.pause(); videoPlaying = false; $('btnPlay').disabled = false; $('btnPause').disabled = true; } });
+$('btnStop').addEventListener('click', () => {
+  if (videoEl) { videoEl.pause(); videoEl.currentTime = 0; }
+  videoPlaying = false;
+  $('btnPlay').disabled = false; $('btnPause').disabled = true;
+  const c = $('videoCanvas'); c.getContext('2d').clearRect(0, 0, c.width, c.height);
+  $('videoStatus').textContent = '已停止';
+});
+/* 导出标注视频（服务端完整逐帧处理） */
+$('btnExport').addEventListener('click', async () => {
+  if (!videoFileRef) { $('videoStatus').textContent = '请先打开视频'; return; }
+  $('btnExport').disabled = true;
+  $('exportBarWrap').style.display = 'block'; $('exportBar').style.width = '0%';
+  $('videoStatus').textContent = '正在上传并处理视频…';
+  const fd = new FormData();
+  fd.append('video', videoFileRef);
+  fd.append('conf', conf().toFixed(2)); fd.append('iou', iou().toFixed(2));
+  try {
+    const res = await fetch('/api/video', { method:'POST', body: fd });
+    const j = await res.json();
+    if (j.error) throw new Error(j.error);
+    const job = j.job_id;
+    while (true) {
+      await new Promise(r => setTimeout(r, 500));
+      const p = await (await fetch('/api/video_progress/' + job)).json();
+      if (p.total > 0) $('exportBar').style.width = (p.done / p.total * 100) + '%';
+      $('videoStatus').textContent = '正在处理视频：' + p.done + '/' + (p.total || '?') + ' 帧';
+      if (p.error) throw new Error(p.error);
+      if (p.finished) break;
+    }
+    $('exportBar').style.width = '100%';
+    $('videoResultWrap').style.display = 'block';
+    const v = $('vidResult');
+    v.src = '/api/video_result/' + job;
+    v.play();
+    $('vidDl').href = '/api/video_result/' + job;
+    $('videoStatus').textContent = '标注视频已生成';
+  } catch (err) { $('videoStatus').textContent = '出错：' + err.message; }
+  finally { $('btnExport').disabled = false; }
+});
+
+/* ---------------- 页面 4：实时摄像头 ---------------- */
+let camStream = null, camInFlight = false, camLast = 0, camFps = 0, camReady = false;
+function initCameraPage() {
+  if (camReady) return;
+  camReady = true;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    $('camWarn').style.display = 'block';
+    $('btnCamStart').disabled = true;
+    $('camStatus').textContent = '当前环境不支持摄像头（需要 HTTPS）';
+    return;
+  }
+}
+$('camShot').addEventListener('click', () => $('shotInput').click());
+$('shotInput').addEventListener('change', async () => {
+  if (!$('shotInput').files.length) return;
+  const f = $('shotInput').files[0];
+  document.querySelector('.tabs button[data-page="image"]').click();
+  loadFile(f);
+  if (modelReady || localReady) {
+    const data = await runDetection(f, conf(), iou());
+    if (!data.error) { showResults(data); $('imgStatus').textContent = '拍照检测完成'; }
+  }
+});
+$('btnCamStart').addEventListener('click', async () => {
+  try {
+    const facing = $('camSelect').value === 'env' ? 'environment' : 'user';
+    camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing } });
+    const c = $('camCanvas');
+    const v = document.createElement('video');
+    v.playsInline = true; v.muted = true; v.autoplay = true;
+    v.srcObject = camStream; v.style.display = 'none';
+    document.body.appendChild(v);
+    await new Promise(r => v.addEventListener('loadedmetadata', r, { once: true }));
+    c.width = v.videoWidth; c.height = v.videoHeight;
+    const ctx = c.getContext('2d');
+    (function camLoop() {
+      if (!camStream) return;
+      ctx.drawImage(v, 0, 0, c.width, c.height);
+      const now = performance.now();
+      if (!camInFlight && (now - camLast) > 150) {
+        camLast = now; camInFlight = true;
+        c.toBlob(blob => {
+          if (!blob) { camInFlight = false; return; }
+          detectBoxes(blob, conf(), iou()).then(dets => {
+            drawBoxesOnCanvas(ctx, dets, c.width, c.height);
+            const dt = performance.now() - now;
+            camFps = 0.9 * camFps + 0.1 * (1000 / dt);
+            $('camStatus').textContent = '实时检测 FPS ' + camFps.toFixed(1) + ' · ' + c.width + 'x' + c.height;
+          }).catch(()=>{}).finally(() => { camInFlight = false; });
+        }, 'image/jpeg', 0.85);
+      }
+      requestAnimationFrame(camLoop);
+    })();
+    $('btnCamStart').disabled = true; $('btnCamStop').disabled = false;
+  } catch (err) {
+    $('camWarn').style.display = 'block';
+    $('camStatus').textContent = '无法开启摄像头：' + err.message;
+  }
+});
+$('btnCamStop').addEventListener('click', () => {
+  if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; }
+  const c = $('camCanvas'); c.getContext('2d').clearRect(0, 0, c.width, c.height);
+  $('camStatus').textContent = '摄像头已释放';
+  $('btnCamStart').disabled = false; $('btnCamStop').disabled = true;
+});
+
+/* 启动视频画布循环 */
+requestAnimationFrame(drawVideoFrame);
+</script>
+</body>
+</html>
