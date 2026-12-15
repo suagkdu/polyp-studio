@@ -201,6 +201,7 @@ function apiDetect(blob, confVal, iouVal) {
 
 /* ---------------- 本地推理（脱离电脑：模型与推理在 iPad 上完成） ---------------- */
 let ortSession = null, localReady = false, localLoading = false, localFailed = false;
+let downloadPct = -1;
 const LOCAL_IMG = 512, LOCAL_N = 16128;
 
 function updateOfflineBar() {
@@ -211,7 +212,11 @@ function updateOfflineBar() {
     return;
   }
   if (localReady) { txt.innerHTML = '✅ 已启用本地推理——检测在 iPad 上完成，关闭电脑也能用。'; }
-  else if (localLoading) { txt.textContent = '正在把模型下载到本机（首次约 80MB，请稍候）…'; }
+  else if (localLoading) {
+    txt.textContent = downloadPct >= 0
+      ? '正在下载模型到本机：' + downloadPct + '%（首次约 40MB，请保持页面在前台、屏幕常亮）…'
+      : '正在把模型下载到本机（首次约 40MB，请稍候）…';
+  }
   else if (localFailed) { txt.textContent = '⚠️ 本地模型加载失败，当前使用服务器推理。刷新页面重试。'; }
   else { txt.textContent = '本地推理引擎初始化中…'; }
 }
@@ -230,7 +235,22 @@ async function initLocalModel() {
     if (!(window.ort && ort.InferenceSession)) throw new Error('推理引擎未加载');
     ort.env.wasm.wasmPaths = './';
     ort.env.wasm.numThreads = 1;
-    const buf = await (await fetch('./medical_best.onnx')).arrayBuffer();
+    const resp = await fetch('./medical_best.onnx');
+    const total = Number(resp.headers.get('Content-Length')) || 0;
+    const reader = resp.body.getReader();
+    const chunks = [];
+    let received = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      received += value.length;
+      if (total > 0) {
+        downloadPct = Math.min(100, Math.round(received / total * 100));
+        updateOfflineBar();
+      }
+    }
+    const buf = await new Blob(chunks).arrayBuffer();
     ortSession = await ort.InferenceSession.create(buf, { executionProviders: ['wasm'] });
     localReady = true;
   } catch (err) { localFailed = true; console.error('local model error', err); }
@@ -358,7 +378,7 @@ fetch('/api/status').then(r => r.json()).then(d => {
     refreshReady();
   }
 }).catch(() => {
-  if (!localReady) $('imgStatus').textContent = '无法连接服务器，且本地模型未就绪';
+  if (!localReady) $('imgStatus').textContent = '本地推理引擎准备中，请稍候…';
 });
 
 /* ---------------- 标签切换 ---------------- */
