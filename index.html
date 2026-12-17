@@ -56,6 +56,16 @@
   li .cls { color:var(--teal); font-weight:600; }
   li .conf { color:var(--sub); }
   li.empty { color:#5C6B7A; justify-content:center; }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; }
+  .chips .chip {
+    display:inline-flex; align-items:center; gap:6px;
+    background:#0F172A; border:1px solid #1E293B; border-radius:999px;
+    padding:5px 12px; font-size:12px; color:var(--text);
+  }
+  .chips .dot { width:9px; height:9px; border-radius:50%; display:inline-block; }
+  .clsBarRow { display:flex; align-items:center; gap:8px; margin:5px 0; font-size:12px; color:var(--sub); }
+  .clsBarRow .bar { flex:1; height:6px; background:#1E293B; border-radius:3px; overflow:hidden; }
+  .clsBarRow .fill { height:100%; border-radius:3px; }
   /* 批量表格 */
   table { width:100%; border-collapse:collapse; font-size:12px; margin-top:8px; }
   th, td { padding:7px 6px; border-bottom:1px solid #1A242F; text-align:left; }
@@ -106,11 +116,20 @@
     </div>
     <div class="status" id="imgStatus">正在初始化模型…</div>
     <button class="btn" id="btnDetect" disabled>开始检测</button>
+    <div class="card">
+      <h2>可识别病变类型（14 类）</h2>
+      <div class="chips" id="legendChips"></div>
+    </div>
     <div class="card" id="imgResultWrap" style="display:none; margin-top:14px">
       <h2>检测结果</h2>
       <img id="resultImg" class="preview" alt="检测结果">
       <div id="count"></div>
       <ul id="list"></ul>
+      <div id="clsResult" style="display:none; margin-top:10px; border-top:1px solid #1E293B; padding-top:10px">
+        <h3 style="margin:0 0 8px; font-size:14px; color:#94A3B8">病变类型识别</h3>
+        <div id="clsTop" style="font-size:18px; font-weight:600; color:#2DD4BF"></div>
+        <div id="clsBars"></div>
+      </div>
     </div>
   </div>
 
@@ -186,7 +205,23 @@
 <script>
 /* ---------------- 公共 ---------------- */
 const $ = id => document.getElementById(id);
-const CLASS_NAMES = ['bleeding', 'polyp'];
+const CLASS_NAMES = ['出血', '息肉'];
+const CLS_CLASSES = [
+  { zh: "腺瘤（染色/切除边缘）", color: "#34D399" },
+  { zh: "Barrett食管与食管炎", color: "#2DD4BF" },
+  { zh: "出血", color: "#F87171" },
+  { zh: "结直肠癌", color: "#EF4444" },
+  { zh: "红斑", color: "#FCA5A5" },
+  { zh: "黏膜炎症", color: "#FB7185" },
+  { zh: "正常黏膜", color: "#94A3B8" },
+  { zh: "息肉（胶囊内镜）", color: "#FB923C" },
+  { zh: "结肠息肉", color: "#FBBF24" },
+  { zh: "胃息肉", color: "#FDE047" },
+  { zh: "切除后息肉", color: "#A3E635" },
+  { zh: "溃疡与糜烂", color: "#F472B6" },
+  { zh: "溃疡性结肠炎", color: "#38BDF8" },
+  { zh: "出血与血管病变", color: "#E879F9" },
+];
 let modelReady = false;
 let conf = () => $('conf').value/100, iou = () => $('iou').value/100;
 let bConf = () => $('bConf').value/100;
@@ -279,17 +314,17 @@ async function initLocalModel() {
   refreshReady();
 }
 
-function letterboxTensor(bmp) {
+function letterboxTensor(bmp, size) {
   const W = bmp.width, H = bmp.height;
-  const r = Math.min(LOCAL_IMG / H, LOCAL_IMG / W);
+  const r = Math.min(size / H, size / W);
   const nw = Math.max(1, Math.round(W * r)), nh = Math.max(1, Math.round(H * r));
-  const left = (LOCAL_IMG - nw) >> 1, top = (LOCAL_IMG - nh) >> 1;
-  const c = document.createElement('canvas'); c.width = LOCAL_IMG; c.height = LOCAL_IMG;
+  const left = (size - nw) >> 1, top = (size - nh) >> 1;
+  const c = document.createElement('canvas'); c.width = size; c.height = size;
   const ctx = c.getContext('2d', { willReadFrequently: true });
-  ctx.fillStyle = '#727272'; ctx.fillRect(0, 0, LOCAL_IMG, LOCAL_IMG);
+  ctx.fillStyle = '#727272'; ctx.fillRect(0, 0, size, size);
   ctx.drawImage(bmp, left, top, nw, nh);
-  const imgData = ctx.getImageData(0, 0, LOCAL_IMG, LOCAL_IMG).data;
-  const t = new Float32Array(3 * LOCAL_IMG * LOCAL_IMG);
+  const imgData = ctx.getImageData(0, 0, size, size).data;
+  const t = new Float32Array(3 * size * size);
   for (let i = 0, p = 0; i < imgData.length; i += 4, p += 3) {
     t[p] = imgData[i] / 255; t[p + 1] = imgData[i + 1] / 255; t[p + 2] = imgData[i + 2] / 255;
   }
@@ -349,7 +384,7 @@ function decodeOutput(data, r, left, top, W, H, confThr, iouThr) {
 
 async function localDetect(blob, confVal, iouVal) {
   const bmp = await createImageBitmap(blob);
-  const { t, r, left, top, W, H } = letterboxTensor(bmp);
+  const { t, r, left, top, W, H } = letterboxTensor(bmp, LOCAL_IMG);
   const res = await ortSession.run({ images: new ort.Tensor('float32', t, [1, 3, LOCAL_IMG, LOCAL_IMG]) });
   const detections = decodeOutput(res.output0.data, r, left, top, W, H, confVal, iouVal);
   const c = document.createElement('canvas'); c.width = W; c.height = H;
@@ -377,7 +412,7 @@ async function runDetection(blob, confVal, iouVal) {
 async function detectBoxes(blob, confVal, iouVal) {
   if (localReady) {
     const bmp = await createImageBitmap(blob);
-    const { t, r, left, top, W, H } = letterboxTensor(bmp);
+    const { t, r, left, top, W, H } = letterboxTensor(bmp, LOCAL_IMG);
     const res = await ortSession.run({ images: new ort.Tensor('float32', t, [1, 3, LOCAL_IMG, LOCAL_IMG]) });
     return decodeOutput(res.output0.data, r, left, top, W, H, confVal, iouVal);
   }
@@ -385,16 +420,72 @@ async function detectBoxes(blob, confVal, iouVal) {
   return d.detections || [];
 }
 
+/* ---------------- 病变类型分类（14 类） ---------------- */
+let clsSession = null, clsReady = false;
+const CLS_IMG = 320;
+
+async function initClsModel() {
+  try {
+    const resp = await fetch('./cls_fp16.onnx');
+    if (!resp.ok) return;
+    const buf = await resp.arrayBuffer();
+    clsSession = await ort.InferenceSession.create(buf, { executionProviders: ['wasm'] });
+    clsReady = true;
+  } catch (err) { console.warn('cls model unavailable', err); }
+}
+
+async function runClassification(blob) {
+  const bmp = await createImageBitmap(blob);
+  // 与 YOLOv5 classify 一致的预处理：中心裁剪正方形 -> 320x320 -> RGB -> ImageNet 标准化
+  const W = bmp.width, H = bmp.height;
+  const m = Math.min(W, H);
+  const sx = (W - m) / 2, sy = (H - m) / 2;
+  const c = document.createElement('canvas'); c.width = CLS_IMG; c.height = CLS_IMG;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(bmp, sx, sy, m, m, 0, 0, CLS_IMG, CLS_IMG);
+  const d = ctx.getImageData(0, 0, CLS_IMG, CLS_IMG).data;
+  const t = new Float32Array(3 * CLS_IMG * CLS_IMG);
+  const mean = [0.485, 0.456, 0.406], std = [0.229, 0.224, 0.225];
+  for (let i = 0, p = 0; i < d.length; i += 4, p += 3) {
+    t[p] = (d[i] / 255 - mean[0]) / std[0];
+    t[p + 1] = (d[i + 1] / 255 - mean[1]) / std[1];
+    t[p + 2] = (d[i + 2] / 255 - mean[2]) / std[2];
+  }
+  const res = await clsSession.run({ images: new ort.Tensor('float32', t, [1, 3, CLS_IMG, CLS_IMG]) });
+  const logits = res.output0.data;
+  let mx = -Infinity;
+  for (const v of logits) if (v > mx) mx = v;
+  let sum = 0;
+  const probs = [];
+  for (const v of logits) { const e = Math.exp(v - mx); probs.push(e); sum += e; }
+  const ranked = probs.map((p, i) => ({ i, conf: p / sum })).sort((a, b) => b.conf - a.conf);
+  return ranked.slice(0, 3).map(r => ({ zh: CLS_CLASSES[r.i].zh, conf: r.conf, color: CLS_CLASSES[r.i].color }));
+}
+
+function renderCls(top3) {
+  const top = top3[0];
+  $('clsTop').innerHTML = top.zh + '　<span style="font-size:13px;color:#94A3B8">置信度 ' + (top.conf * 100).toFixed(1) + '%</span>';
+  $('clsBars').innerHTML = top3.map(t =>
+    '<div class="clsBarRow">' +
+    '<span style="width:130px;display:inline-block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + t.zh + '</span>' +
+    '<div class="bar"><div class="fill" style="width:' + (t.conf * 100).toFixed(0) + '%;background:' + t.color + '"></div></div>' +
+    '<span>' + (t.conf * 100).toFixed(1) + '%</span></div>'
+  ).join('');
+}
+
 /* 注册离线缓存 + 初始化本地模型 */
 if ('serviceWorker' in navigator && window.isSecureContext) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
+$('legendChips').innerHTML = CLS_CLASSES.map(c =>
+  '<span class="chip"><span class="dot" style="background:' + c.color + '"></span>' + c.zh + '</span>'
+).join('');
 initLocalModel();
+initClsModel();
 
 fetch('/api/status').then(r => r.json()).then(d => {
   if (d.ready) {
     modelReady = true;
-    CLASS_NAMES.length = 0; CLASS_NAMES.push(...d.names);
     refreshReady();
   }
 }).catch(() => {
@@ -448,6 +539,16 @@ function showResults(data) {
     }
   }
   $('imgResultWrap').style.display = 'block';
+  const clsBox = $('clsResult');
+  clsBox.style.display = 'block';
+  if (clsReady && currentFile) {
+    $('clsTop').textContent = '病变类型识别中…';
+    $('clsBars').innerHTML = '';
+    runClassification(currentFile).then(renderCls).catch(() => { $('clsTop').textContent = '病变类型识别失败'; });
+  } else {
+    $('clsTop').textContent = clsReady ? '' : '分类模型加载中…';
+    $('clsBars').innerHTML = '';
+  }
 }
 $('btnDetect').addEventListener('click', async () => {
   if (!modelReady) { $('imgStatus').textContent = '模型未就绪'; return; }
