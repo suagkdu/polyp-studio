@@ -563,7 +563,7 @@ function showResults(data) {
   }
 }
 $('btnDetect').addEventListener('click', async () => {
-  if (!modelReady) { $('imgStatus').textContent = '模型未就绪'; return; }
+  if (!modelReady && !localReady) { $('imgStatus').textContent = '模型未就绪（本地模型仍在下载，请稍候）'; return; }
   if (!currentFile) { $('imgStatus').textContent = '请先选择图片'; return; }
   $('btnDetect').disabled = true; $('imgStatus').textContent = '检测中…';
   try {
