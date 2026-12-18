@@ -129,6 +129,10 @@
         <h3 style="margin:0 0 8px; font-size:14px; color:#94A3B8">病变类型识别</h3>
         <div id="clsTop" style="font-size:18px; font-weight:600; color:#2DD4BF"></div>
         <div id="clsBars"></div>
+        <div id="clsChartWrap" style="display:none; margin-top:12px; border-top:1px solid #1E293B; padding-top:10px">
+          <h3 style="margin:0 0 8px; font-size:14px; color:#94A3B8">当次识别置信度分布（14 类）</h3>
+          <div id="clsChart"></div>
+        </div>
       </div>
     </div>
   </div>
@@ -459,18 +463,26 @@ async function runClassification(blob) {
   const probs = [];
   for (const v of logits) { const e = Math.exp(v - mx); probs.push(e); sum += e; }
   const ranked = probs.map((p, i) => ({ i, conf: p / sum })).sort((a, b) => b.conf - a.conf);
-  return ranked.slice(0, 3).map(r => ({ zh: CLS_CLASSES[r.i].zh, conf: r.conf, color: CLS_CLASSES[r.i].color }));
+  return ranked.map(r => ({ zh: CLS_CLASSES[r.i].zh, conf: r.conf, color: CLS_CLASSES[r.i].color }));
 }
 
-function renderCls(top3) {
-  const top = top3[0];
+function renderCls(all) {
+  const top = all[0];
   $('clsTop').innerHTML = top.zh + '　<span style="font-size:13px;color:#94A3B8">置信度 ' + (top.conf * 100).toFixed(1) + '%</span>';
-  $('clsBars').innerHTML = top3.map(t =>
+  $('clsBars').innerHTML = all.slice(0, 3).map(t =>
     '<div class="clsBarRow">' +
     '<span style="width:130px;display:inline-block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + t.zh + '</span>' +
     '<div class="bar"><div class="fill" style="width:' + (t.conf * 100).toFixed(0) + '%;background:' + t.color + '"></div></div>' +
     '<span>' + (t.conf * 100).toFixed(1) + '%</span></div>'
   ).join('');
+  // 全 14 类置信度分布图
+  $('clsChart').innerHTML = all.map(t =>
+    '<div class="clsBarRow">' +
+    '<span style="width:130px;display:inline-block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + t.zh + '</span>' +
+    '<div class="bar"><div class="fill" style="width:' + Math.max(0.5, (t.conf * 100)).toFixed(1) + '%;background:' + t.color + '"></div></div>' +
+    '<span>' + (t.conf * 100).toFixed(1) + '%</span></div>'
+  ).join('');
+  $('clsChartWrap').style.display = 'block';
 }
 
 /* 注册离线缓存 + 初始化本地模型 */
