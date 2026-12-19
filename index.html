@@ -483,6 +483,7 @@ function renderCls(all) {
     '<span>' + (t.conf * 100).toFixed(1) + '%</span></div>'
   ).join('');
   $('clsChartWrap').style.display = 'block';
+  if (lastData && lastData.count === 0) annotateWithClass(top);
 }
 
 /* 注册离线缓存 + 初始化本地模型 */
@@ -538,11 +539,14 @@ function loadFile(f) {
   $('imgStatus').textContent = '图片已就绪';
 }
 function showResults(data) {
+  lastData = data;
   $('resultImg').src = data.annotated;
-  $('count').textContent = '检测到 ' + data.count + ' 个目标';
+  $('count').textContent = data.count === 0
+    ? '未检测到出血/息肉框（病变类型识别见下方）'
+    : '检测到 ' + data.count + ' 个目标（出血/息肉）';
   const ul = $('list'); ul.innerHTML = '';
   if (data.count === 0) {
-    const li = document.createElement('li'); li.className = 'empty'; li.textContent = '未检测到目标（可尝试调低置信度）'; ul.appendChild(li);
+    const li = document.createElement('li'); li.className = 'empty'; li.textContent = '画框模型只识别出血/息肉；其他病变类型请看下方「病变类型识别」'; ul.appendChild(li);
   } else {
     for (const d of data.detections) {
       const li = document.createElement('li');
@@ -561,6 +565,34 @@ function showResults(data) {
     $('clsTop').textContent = clsReady ? '' : '分类模型加载中…';
     $('clsBars').innerHTML = '';
   }
+}
+let lastData = null;
+
+/* 无检测框时：把分类结果标注到图上 */
+async function annotateWithClass(top) {
+  try {
+    const bmp = await createImageBitmap(currentFile);
+    const c = document.createElement('canvas');
+    c.width = bmp.width; c.height = bmp.height;
+    const ctx = c.getContext('2d');
+    ctx.drawImage(bmp, 0, 0);
+    const m = Math.min(c.width, c.height);
+    const pad = Math.max(6, Math.round(m * 0.03));
+    const lw = Math.max(6, Math.round(m * 0.015));
+    ctx.strokeStyle = top.color;
+    ctx.lineWidth = lw;
+    ctx.strokeRect(pad / 2, pad / 2, c.width - pad, c.height - pad);
+    const fs = Math.max(20, Math.round(m / 14));
+    ctx.font = 'bold ' + fs + 'px sans-serif';
+    const label = '病变类型：' + top.zh + '（' + (top.conf * 100).toFixed(1) + '%）';
+    const tw = ctx.measureText(label).width;
+    const th = fs * 1.5;
+    ctx.fillStyle = top.color;
+    ctx.fillRect(pad, pad, tw + th * 0.7, th);
+    ctx.fillStyle = '#04211C';
+    ctx.fillText(label, pad + th * 0.35, pad + th * 0.78);
+    $('resultImg').src = c.toDataURL('image/jpeg', 0.92);
+  } catch (e) { /* 标注失败则保留原图 */ }
 }
 $('btnDetect').addEventListener('click', async () => {
   if (!modelReady && !localReady) { $('imgStatus').textContent = '模型未就绪（本地模型仍在下载，请稍候）'; return; }
