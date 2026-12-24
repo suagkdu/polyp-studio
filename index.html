@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>Polyp Studio Web · 息肉智能检测</title>
+<title>Polyp Studio · 息肉智能检测</title>
 <!-- PWA：添加到主屏幕后像原生 App 一样全屏运行 -->
 <link rel="manifest" href="https://suagkdu.github.io/polyp-studio/manifest.json">
 <link rel="apple-touch-icon" href="https://suagkdu.github.io/polyp-studio/icon-180.png">
@@ -11,127 +11,399 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Polyp Studio">
-<meta name="theme-color" content="#0B0F14">
+<meta name="theme-color" content="#F2F6FB">
 <script src="./ort.min.js"></script>
 <style>
-  :root { --bg:#0B0F14; --panel:#121A22; --border:#1E2833; --teal:#2DD4BF; --teal-dark:#14B8A6; --text:#E6EDF3; --sub:#93A1AD; }
-  * { box-sizing:border-box; margin:0; padding:0; font-family:"PingFang SC","Microsoft YaHei",sans-serif; -webkit-tap-highlight-color:transparent; }
-  body { background:var(--bg); color:var(--text); min-height:100vh; padding:16px 12px 40px; }
-  .wrap { max-width:780px; margin:0 auto; }
-  header { display:flex; align-items:center; gap:12px; margin-bottom:14px; }
-  .logo { color:var(--teal); font-size:28px; font-weight:700; }
-  .title h1 { font-size:20px; font-weight:700; }
-  .title .sub { color:var(--sub); font-size:12px; }
-  /* 标签栏（对应桌面版侧边栏四项） */
-  .tabs { display:flex; gap:6px; margin-bottom:16px; overflow-x:auto; -webkit-overflow-scrolling:touch; }
-  .tabs button { flex:1; min-width:86px; background:var(--panel); color:var(--sub); border:1px solid var(--border); border-radius:10px; padding:11px 4px; font-size:13px; font-weight:600; cursor:pointer; white-space:nowrap; }
-  .tabs button.active { background:#122A28; color:var(--teal); border-color:var(--teal-dark); }
-  .page { display:none; }
-  .page.active { display:block; }
-  .card { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:16px; margin-bottom:14px; }
-  .card h2 { font-size:13px; color:var(--teal); margin-bottom:12px; font-weight:600; }
-  .drop { border:1.5px dashed #2A3644; border-radius:10px; padding:28px 12px; text-align:center; color:var(--sub); cursor:pointer; font-size:14px; transition:border-color .2s; }
-  .drop.over { border-color:var(--teal); color:var(--teal); }
-  .hint { color:var(--sub); font-size:12px; margin-top:6px; }
-  .row { display:flex; align-items:center; gap:10px; margin:12px 0; }
-  .row label { color:var(--sub); font-size:13px; min-width:64px; }
-  input[type=range] { flex:1; -webkit-appearance:none; height:4px; background:var(--border); border-radius:2px; outline:none; }
-  input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:18px; height:18px; border-radius:50%; background:var(--bg); border:2px solid var(--teal); }
-  .val { color:var(--teal); font-weight:600; font-size:13px; min-width:40px; text-align:right; }
-  button.btn { width:100%; background:var(--teal-dark); color:#04211C; border:none; border-radius:8px; padding:13px; font-size:15px; font-weight:700; cursor:pointer; }
-  button.btn.secondary { background:transparent; color:var(--teal); border:1px solid var(--teal); }
-  button.btn:disabled { background:var(--border); color:#5C6B7A; border-color:var(--border); }
-  button.btn:not(:disabled):active { background:var(--teal); }
-  .status { color:var(--sub); font-size:12px; margin:10px 0; text-align:center; min-height:16px; }
-  .status.teal { color:var(--teal); }
-  .progress { width:100%; height:8px; background:var(--border); border-radius:4px; overflow:hidden; margin:8px 0; }
-  .progress > div { height:100%; width:0%; background:var(--teal); border-radius:4px; transition:width .2s; }
-  img.preview, video.preview, canvas.preview { max-width:100%; border-radius:8px; border:1px solid var(--border); display:block; margin:10px auto 0; background:#000; }
-  canvas.preview { width:100%; }
-  .btnrow { display:flex; gap:8px; margin-top:10px; }
-  .btnrow button { flex:1; }
-  #count { color:var(--text); font-weight:600; font-size:14px; margin:10px 0 6px; text-align:left; }
-  ul { list-style:none; text-align:left; }
-  li { display:flex; justify-content:space-between; padding:8px 10px; border-bottom:1px solid #1A242F; font-size:13px; }
-  li .cls { color:var(--teal); font-weight:600; }
-  li .conf { color:var(--sub); }
-  li.empty { color:#5C6B7A; justify-content:center; }
-  .chips { display:flex; flex-wrap:wrap; gap:8px; }
-  .chips .chip {
-    display:inline-flex; align-items:center; gap:6px;
-    background:#0F172A; border:1px solid #1E293B; border-radius:999px;
-    padding:5px 12px; font-size:12px; color:var(--text);
+  /* ================= 视觉系统（设计规范） ================= */
+  :root {
+    --bg: #F2F6FB;                       /* 页面底色 */
+    --card: rgba(255,255,255,0.94);      /* 普通卡片 */
+    --border: #E2EAF2;                   /* 细边框 */
+    --shadow: 0 8px 24px rgba(15,23,42,0.06);
+    --teal: #0D9F78;                     /* 主色：医疗翡翠青 */
+    --teal2: #10B981;
+    --blue: #2563EB;                     /* 辅助：医学蓝 */
+    --text: #0F172A;
+    --sub: #64748B;
+    --stage-a: #0B1F2A;                  /* 主舞台深色渐变 */
+    --stage-b: #0E2F3A;
+    /* 14 类语义色（4 组） */
+    --c-normal: #64748B;                 /* 正常/术后 */
+    --c-polyp: #0D9F78;                  /* 息肉/腺瘤 */
+    --c-inflam: #D97706;                 /* 炎症/溃疡 */
+    --c-bleed: #E11D48;                  /* 出血/肿瘤 */
+    --radius-card: 18px;
+    --radius-stage: 22px;
   }
-  .chips .dot { width:9px; height:9px; border-radius:50%; display:inline-block; }
-  .clsBarRow { display:flex; align-items:center; gap:8px; margin:5px 0; font-size:12px; color:var(--sub); }
-  .clsBarRow .bar { flex:1; height:6px; background:#1E293B; border-radius:3px; overflow:hidden; }
-  .clsBarRow .fill { height:100%; border-radius:3px; }
-  /* 批量表格 */
-  table { width:100%; border-collapse:collapse; font-size:12px; margin-top:8px; }
-  th, td { padding:7px 6px; border-bottom:1px solid #1A242F; text-align:left; }
-  th { color:var(--teal); font-weight:600; }
-  td.num { text-align:center; color:var(--text); }
-  .tblwrap { overflow-x:auto; }
-  /* 摄像头设备选择 */
-  select { flex:1; background:var(--panel); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:9px 10px; font-size:13px; outline:none; }
-  .warn { color:#F0B429; font-size:12px; line-height:1.6; margin-top:8px; }
-  video#vidResult { width:100%; border-radius:8px; border:1px solid var(--border); }
-  a.dl { display:inline-block; margin-top:10px; color:var(--teal); font-size:13px; text-decoration:none; }
-  @media (max-width:520px){ .title h1{font-size:17px;} }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { background: var(--bg); color: var(--text); min-height: 100vh; }
+  body {
+    font-family: Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    background:
+      radial-gradient(720px 380px at 0% 0%, rgba(14,165,120,0.14), transparent 60%),
+      radial-gradient(720px 380px at 100% 0%, rgba(37,99,235,0.10), transparent 60%),
+      var(--bg);
+  }
+  .app { max-width: 1280px; margin: 0 auto; padding: 20px 24px 40px; }
+
+  /* ================= 顶部 Header ================= */
+  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
+  .brand { display: flex; align-items: center; gap: 14px; }
+  .brand-badge {
+    width: 52px; height: 52px; flex: none; border-radius: 16px;
+    background: linear-gradient(135deg, var(--teal), #0B7A63);
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 8px 20px rgba(13,159,120,0.28);
+  }
+  .brand-badge svg { width: 30px; height: 30px; stroke: #fff; }
+  .brand h1 { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
+  .brand .sub { color: var(--sub); font-size: 13px; margin-top: 2px; }
+
+  /* 模型状态胶囊 */
+  .model-capsule {
+    display: flex; align-items: center; gap: 10px;
+    background: var(--card); border: 1px solid var(--border); border-radius: 999px;
+    padding: 9px 16px; box-shadow: var(--shadow); font-size: 13px; color: var(--text);
+  }
+  .model-capsule .mdot { width: 9px; height: 9px; border-radius: 50%; background: var(--teal); flex: none; }
+  .model-capsule.loading .mdot { background: var(--c-inflam); animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
+  .capsule-bar { width: 72px; height: 5px; background: #E8EEF5; border-radius: 3px; overflow: hidden; }
+  .capsule-bar > div { height: 100%; width: 0%; background: linear-gradient(90deg, var(--teal), var(--teal2)); border-radius: 3px; transition: width .25s ease; }
+
+  /* ================= 模式 Tabs（分段控制器） ================= */
+  .tabs {
+    display: flex; align-items: center; gap: 8px;
+    background: #E4EBF3; border: 1px solid var(--border); border-radius: 16px;
+    padding: 5px; margin-bottom: 20px; position: relative;
+  }
+  .tabs button {
+    flex: 1; min-width: 0; min-height: 48px; display: flex; align-items: center; justify-content: center; gap: 8px;
+    background: transparent; border: none; border-radius: 12px; color: var(--sub);
+    font-size: 14px; font-weight: 700; font-family: inherit; cursor: pointer;
+    transition: background .2s ease, color .2s ease, box-shadow .2s ease;
+  }
+  .tabs button svg { width: 18px; height: 18px; stroke: currentColor; }
+  .tabs button.active { background: linear-gradient(135deg, var(--teal), var(--teal2)); color: #fff; box-shadow: 0 6px 16px rgba(13,159,120,0.30); }
+  .tabs button:not(.active):active { background: #D7E1EC; }
+  .tab-status {
+    margin-left: auto; padding: 8px 14px; border-radius: 999px; flex: none;
+    background: var(--card); border: 1px solid var(--border); color: var(--teal);
+    font-size: 12px; font-weight: 700; white-space: nowrap;
+  }
+
+  /* ================= 双栏布局（横屏）/ 单栏（竖屏） ================= */
+  .layout { display: block; }
+  .page { display: none; }
+  .page.active { display: grid; grid-template-columns: 37% 63%; gap: 24px; align-items: start; }
+  @media (max-width: 899px) {
+    .page.active { grid-template-columns: 1fr; gap: 16px; }
+    .tabs { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .tabs button { flex: none; min-width: 108px; }
+    .tab-status { display: none; }
+  }
+
+  /* 左栏操作区卡片 */
+  .card {
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-card);
+    padding: 20px; margin-bottom: 20px; box-shadow: var(--shadow);
+  }
+  .card h2 { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 800; color: var(--text); margin-bottom: 6px; letter-spacing: -0.01em; }
+  .card h2 .ic { width: 26px; height: 26px; border-radius: 8px; background: rgba(13,159,120,0.12); display: inline-flex; align-items: center; justify-content: center; flex: none; }
+  .card h2 .ic svg { width: 15px; height: 15px; stroke: var(--teal); }
+  .card .card-sub { color: var(--sub); font-size: 12px; margin-bottom: 12px; }
+
+  /* 上传拖拽区 */
+  .drop {
+    border: 2px dashed rgba(13,159,120,0.45); border-radius: 14px; padding: 26px 16px;
+    text-align: center; color: var(--sub); cursor: pointer; font-size: 14px; font-weight: 600;
+    background: rgba(13,159,120,0.04); transition: border-color .2s, background .2s;
+  }
+  .drop .dicon { width: 44px; height: 44px; margin: 0 auto 10px; border-radius: 12px; background: rgba(13,159,120,0.14); display: flex; align-items: center; justify-content: center; }
+  .drop .dicon svg { width: 22px; height: 22px; stroke: var(--teal); }
+  .drop .dsub { font-size: 12px; font-weight: 400; margin-top: 4px; color: #94A3B8; }
+  .drop.over { border-color: var(--teal); background: rgba(13,159,120,0.10); color: var(--teal); }
+  .hint { color: var(--sub); font-size: 12px; margin-top: 8px; }
+
+  .fileinfo { display: none; align-items: center; gap: 10px; margin-top: 10px; padding: 10px; background: #F6FAF8; border: 1px solid var(--border); border-radius: 12px; }
+  .fileinfo.show { display: flex; }
+  .fileinfo img { width: 46px; height: 46px; object-fit: cover; border-radius: 8px; flex: none; }
+  .fileinfo .finfo { flex: 1; min-width: 0; }
+  .fileinfo .fname { font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fileinfo .fsize { font-size: 12px; color: var(--sub); }
+  .fileinfo .fclear { flex: none; border: none; background: #FDE8EC; color: var(--c-bleed); width: 34px; height: 34px; border-radius: 10px; font-size: 16px; cursor: pointer; }
+
+  /* 批量缩略图网格 */
+  .thumb-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+  .thumb-grid .titem { position: relative; border-radius: 10px; overflow: hidden; border: 1px solid var(--border); }
+  .thumb-grid .titem img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; }
+  .thumb-grid .titem .tclose { position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; border-radius: 50%; border: none; background: rgba(15,23,42,0.65); color: #fff; font-size: 13px; cursor: pointer; }
+
+  /* 共享设置卡 */
+  .setting { margin: 14px 0; }
+  .setting .shead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+  .setting .slabel { font-size: 13px; font-weight: 700; color: var(--text); }
+  .setting .sdesc { font-size: 12px; color: #94A3B8; }
+  .setting .sval {
+    font-size: 13px; font-weight: 800; color: var(--teal); font-variant-numeric: tabular-nums;
+    background: rgba(13,159,120,0.10); border-radius: 8px; padding: 3px 10px; min-width: 46px; text-align: center;
+  }
+  input[type=range] {
+    -webkit-appearance: none; appearance: none; width: 100%; height: 34px; background: transparent; outline: none;
+    /* 轨道在每行 JS 里用渐变填充覆盖 */
+  }
+  input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: #E3E9F1; }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 24px; height: 24px; margin-top: -9px; border-radius: 50%;
+    background: #fff; border: 3px solid var(--teal); box-shadow: 0 3px 8px rgba(15,23,42,0.18); cursor: pointer;
+  }
+
+  /* 主按钮 */
+  button.btn {
+    width: 100%; min-height: 52px; border: none; border-radius: 14px;
+    background: linear-gradient(135deg, var(--teal), var(--teal2)); color: #fff;
+    font-size: 16px; font-weight: 800; font-family: inherit; cursor: pointer;
+    box-shadow: 0 8px 20px rgba(13,159,120,0.28); letter-spacing: 0.01em;
+    transition: transform .18s ease, box-shadow .18s ease, opacity .18s ease;
+  }
+  button.btn:not(:disabled):active { transform: scale(0.98); box-shadow: 0 4px 12px rgba(13,159,120,0.22); }
+  button.btn:disabled { background: #E2E8F0; color: #94A3B8; box-shadow: none; cursor: not-allowed; }
+  button.btn.secondary {
+    background: #fff; color: var(--teal); border: 1.5px solid rgba(13,159,120,0.5); box-shadow: none;
+  }
+  button.btn.secondary:not(:disabled):active { background: rgba(13,159,120,0.08); }
+  .btnrow { display: flex; gap: 10px; margin-top: 12px; }
+  .btnrow button { flex: 1; }
+  .status { color: var(--sub); font-size: 13px; margin: 10px 2px; min-height: 18px; }
+  .status.teal { color: var(--teal); }
+  .progress { width: 100%; height: 8px; background: #E3E9F1; border-radius: 4px; overflow: hidden; margin: 8px 0; }
+  .progress > div { height: 100%; width: 0%; background: linear-gradient(90deg, var(--teal), var(--teal2)); border-radius: 4px; transition: width .2s; }
+
+  select {
+    flex: 1; background: #fff; color: var(--text); border: 1px solid var(--border); border-radius: 12px;
+    padding: 12px 12px; font-size: 14px; font-family: inherit; outline: none; min-height: 48px;
+  }
+  .warn { color: var(--c-inflam); font-size: 12px; line-height: 1.7; margin-top: 10px; }
+  .row { display: flex; align-items: center; gap: 10px; margin: 12px 0; }
+  .row label { color: var(--sub); font-size: 13px; min-width: 64px; }
+  input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--teal); }
+
+  /* ================= 右栏主舞台 ================= */
+  .stage {
+    position: sticky; top: 20px;
+    background: linear-gradient(160deg, var(--stage-a), var(--stage-b));
+    border-radius: var(--radius-stage); min-height: 540px;
+    padding: 18px; color: #E6F0F4; overflow: hidden;
+    box-shadow: 0 18px 44px rgba(11,31,42,0.35);
+    display: flex; flex-direction: column;
+  }
+  .stage::before { /* 柔和青绿微光 */
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(420px 260px at 85% 0%, rgba(16,185,129,0.14), transparent 65%);
+  }
+  .stage > * { position: relative; }
+  .stage-top { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 999px; padding: 6px 12px; font-size: 12px; color: #BFD4DC;
+  }
+  .chip b { color: #EAF5F2; font-weight: 700; }
+  .chip .cdot { width: 7px; height: 7px; border-radius: 50%; background: var(--teal2); }
+
+  /* 空状态 */
+  .empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px; gap: 10px; }
+  .empty .eill { width: 150px; height: 110px; margin-bottom: 8px; }
+  .empty .etitle { font-size: 17px; font-weight: 800; color: #EDF6F3; }
+  .empty .esub { font-size: 13px; color: #8FA8B2; max-width: 380px; line-height: 1.6; }
+  .esteps { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; justify-content: center; }
+  .esteps .step {
+    display: flex; align-items: center; gap: 7px; background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.10); border-radius: 999px; padding: 8px 14px; font-size: 12px; color: #BFD4DC;
+  }
+  .esteps .step .n {
+    width: 20px; height: 20px; border-radius: 50%; background: linear-gradient(135deg, var(--teal), var(--teal2));
+    color: #fff; font-weight: 800; font-size: 11px; display: inline-flex; align-items: center; justify-content: center; flex: none;
+  }
+
+  /* 舞台内容 */
+  .stage-body { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+  img.preview, video.preview, canvas.preview {
+    max-width: 100%; border-radius: 14px; border: 1px solid rgba(255,255,255,0.10);
+    display: block; margin: 0 auto; background: #04151D;
+  }
+  canvas.preview { width: 100%; }
+  #resultImg { max-height: 420px; width: auto; }
+  .stage .card { background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.10); box-shadow: none; }
+  .stage .card h2 { color: #EAF5F2; }
+  #count { color: #EAF5F2; font-weight: 700; font-size: 14px; margin: 12px 0 6px; }
+  ul { list-style: none; }
+  li { display: flex; justify-content: space-between; padding: 9px 12px; border-bottom: 1px solid rgba(255,255,255,0.08); font-size: 13px; color: #D6E6EB; border-radius: 8px; background: rgba(255,255,255,0.04); margin-bottom: 4px; }
+  li .cls { color: var(--teal2); font-weight: 800; }
+  li .conf { color: #8FA8B2; }
+  li.empty { color: #8FA8B2; justify-content: center; background: transparent; }
+  .clsBarRow { display: flex; align-items: center; gap: 8px; margin: 6px 0; font-size: 12px; color: #BFD4DC; }
+  .clsBarRow .bar { flex: 1; height: 7px; background: rgba(255,255,255,0.10); border-radius: 4px; overflow: hidden; }
+  .clsBarRow .fill { height: 100%; border-radius: 4px; }
+  #clsTop { font-size: 19px; font-weight: 800; color: #4ADE80; }
+  #clsTop span { color: #8FA8B2; }
+
+  /* 批量表格（舞台内） */
+  .tblwrap { overflow-x: auto; border-radius: 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { padding: 9px 8px; border-bottom: 1px solid rgba(255,255,255,0.08); text-align: left; color: #D6E6EB; }
+  th { color: #4ADE80; font-weight: 700; }
+  td.num { text-align: center; color: #EAF5F2; font-variant-numeric: tabular-nums; }
+  #batchSummary { color: #EAF5F2; font-weight: 700; font-size: 14px; margin-bottom: 10px; }
+
+  video#vidResult { width: 100%; border-radius: 14px; border: 1px solid rgba(255,255,255,0.10); }
+  a.dl { display: inline-block; margin-top: 10px; color: var(--teal2); font-size: 13px; text-decoration: none; font-weight: 700; }
+
+  /* ================= 底部 14 类图例（能力矩阵） ================= */
+  .legend { margin-top: 24px; }
+  .legend h3 { font-size: 13px; font-weight: 800; color: var(--sub); margin-bottom: 10px; letter-spacing: 0.02em; }
+  .lg-groups { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  @media (max-width: 899px) { .lg-groups { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 520px) { .lg-groups { grid-template-columns: 1fr; } }
+  .lg-group { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 14px 16px; box-shadow: var(--shadow); }
+  .lg-group .ghead { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 800; color: var(--text); margin-bottom: 10px; }
+  .lg-group .gdot { width: 10px; height: 10px; border-radius: 4px; flex: none; }
+  .chips { display: flex; flex-wrap: wrap; gap: 7px; }
+  .chips .chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: #F4F8FA; border: 1px solid var(--border); border-radius: 999px;
+    padding: 6px 11px; font-size: 12px; color: var(--text); font-weight: 600;
+  }
+  .chips .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+
+  @media (max-width: 899px) {
+    .stage { position: static; min-height: 380px; }
+    .app { padding: 16px 16px 32px; }
+  }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <header>
-    <span class="logo">◈</span>
-    <div class="title">
-      <h1>Polyp Studio</h1>
-      <div class="sub">息肉 / 出血 智能检测 · YOLOv8 + 14 类病变识别</div>
+<div class="app">
+
+  <!-- ============ Header ============ -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-badge">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="9"/>
+          <path d="M12 3v6l-3 3 3 3v6"/><path d="M12 9h3a4 4 0 0 1 0 8h-3"/>
+        </svg>
+      </span>
+      <div>
+        <h1>Polyp Studio</h1>
+        <div class="sub">上传内镜影像，AI 自动识别息肉、出血等 14 类病变 · 本地推理，隐私安全</div>
+      </div>
+    </div>
+    <div class="model-capsule loading" id="offlineBar" style="display:none">
+      <span class="mdot"></span>
+      <span id="offlineText">模型加载中…</span>
+      <div class="capsule-bar"><div id="modelBarFill"></div></div>
     </div>
   </header>
 
-  <div class="card" id="offlineBar" style="display:none; padding:10px 14px; margin-bottom:14px; font-size:12px; color:var(--sub);">
-    <span id="offlineText">离线模式检查中…</span>
-  </div>
+  <!-- ============ 模式 Tabs ============ -->
+  <nav class="tabs">
+    <button data-page="image" class="active">
+      <svg viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m21 15-4-4-8 8"/></svg>
+      图像检测
+    </button>
+    <button data-page="batch">
+      <svg viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M9 3v18"/></svg>
+      批量检测
+    </button>
+    <button data-page="video">
+      <svg viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="14" height="14" rx="3"/><path d="m17 10 4-2v8l-4-2z"/></svg>
+      视频检测
+    </button>
+    <button data-page="camera">
+      <svg viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="13" height="11" rx="3"/><path d="m16 11 5-3v8l-5-3z"/></svg>
+      实时摄像头
+    </button>
+    <span class="tab-status">YOLOv8 · 本地推理</span>
+  </nav>
 
-  <div class="tabs">
-    <button data-page="image" class="active">图像检测</button>
-    <button data-page="batch">批量检测</button>
-    <button data-page="video">视频检测</button>
-    <button data-page="camera">实时摄像头</button>
-  </div>
+  <div class="layout">
 
   <!-- ============ 页面 1：图像检测 ============ -->
   <div id="page-image" class="page active">
-    <div class="card">
-      <h2>上传图片</h2>
-      <div class="drop" id="drop">点击选择图片，或将图片拖到这里</div>
-      <input type="file" id="file" accept="image/*" style="display:none">
-      <img id="preview" class="preview" alt="预览" style="display:none">
+    <div class="p-left">
+      <div class="card">
+        <h2><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round"><path d="M12 3v12"/><path d="m7 10 5-5 5 5"/><path d="M5 21h14"/></svg></span>上传图片</h2>
+        <div class="drop" id="drop">
+          <div class="dicon"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m21 15-4-4-8 8"/></svg></div>
+          点击选择图片，或将图片拖到这里
+          <div class="dsub">支持 JPG / PNG · 本地处理不上传云端</div>
+        </div>
+        <input type="file" id="file" accept="image/*" style="display:none">
+        <div class="fileinfo" id="fileInfo">
+          <img id="preview" alt="预览">
+          <div class="finfo"><div class="fname" id="fileName"></div><div class="fsize" id="fileSize"></div></div>
+          <button class="fclear" id="fileClear" title="清除">✕</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10M4 12h16M4 17h7"/></svg></span>检测设置</h2>
+        <div class="setting">
+          <div class="shead"><span class="slabel">置信度</span><span class="sval" id="confVal">0.25</span></div>
+          <div class="sdesc">只显示把握超过该值的病变</div>
+          <input type="range" id="conf" min="5" max="95" value="25">
+        </div>
+        <div class="setting">
+          <div class="shead"><span class="slabel">IoU</span><span class="sval" id="iouVal">0.45</span></div>
+          <div class="sdesc">合并重叠检测框的程度</div>
+          <input type="range" id="iou" min="10" max="95" value="45">
+        </div>
+      </div>
+
+      <div class="status" id="imgStatus">正在初始化模型…</div>
+      <button class="btn" id="btnDetect" disabled>开始检测</button>
     </div>
-    <div class="card">
-      <h2>检测设置</h2>
-      <div class="row"><label>置信度</label><input type="range" id="conf" min="5" max="95" value="25"><span class="val" id="confVal">0.25</span></div>
-      <div class="row"><label>IoU</label><input type="range" id="iou" min="10" max="95" value="45"><span class="val" id="iouVal">0.45</span></div>
-    </div>
-    <div class="status" id="imgStatus">正在初始化模型…</div>
-    <button class="btn" id="btnDetect" disabled>开始检测</button>
-    <div class="card">
-      <h2>可识别病变类型（14 类）</h2>
-      <div class="chips" id="legendChips"></div>
-    </div>
-    <div class="card" id="imgResultWrap" style="display:none; margin-top:14px">
-      <h2>检测结果</h2>
-      <img id="resultImg" class="preview" alt="检测结果">
-      <div id="count"></div>
-      <ul id="list"></ul>
-      <div id="clsResult" style="display:none; margin-top:10px; border-top:1px solid #1E293B; padding-top:10px">
-        <h3 style="margin:0 0 8px; font-size:14px; color:#94A3B8">病变类型识别</h3>
-        <div id="clsTop" style="font-size:18px; font-weight:600; color:#2DD4BF"></div>
-        <div id="clsBars"></div>
-        <div id="clsChartWrap" style="display:none; margin-top:12px; border-top:1px solid #1E293B; padding-top:10px">
-          <h3 style="margin:0 0 8px; font-size:14px; color:#94A3B8">当次识别置信度分布（14 类）</h3>
-          <div id="clsChart"></div>
+
+    <div class="p-right">
+      <div class="stage">
+        <div class="stage-top">
+          <span class="chip">模式 <b>图像检测</b></span>
+          <span class="chip"><span class="cdot"></span><b>YOLOv8 · 本地推理</b></span>
+          <span class="chip" id="imgStageStatus">等待输入</span>
+        </div>
+
+        <div class="empty" id="imgEmpty">
+          <svg class="eill" viewBox="0 0 150 110" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="18" y="8" width="114" height="88" rx="10" stroke="#2B5566"/>
+            <rect x="38" y="26" width="74" height="54" rx="6" stroke="#0D9F78"/>
+            <path d="M50 40h12M50 52h20M50 64h28" stroke="#2B5566"/>
+            <rect x="58" y="44" width="34" height="24" rx="4" stroke="#4ADE80" stroke-width="2"/>
+            <path d="m90 14 12 12M102 14 90 26" stroke="#4ADE80"/>
+            <circle cx="112" cy="78" r="16" fill="rgba(16,185,129,0.10)" stroke="none"/>
+          </svg>
+          <div class="etitle">等待输入内镜影像</div>
+          <div class="esub">在左侧上传图片后，点击「开始检测」查看识别结果</div>
+          <div class="esteps">
+            <span class="step"><span class="n">1</span>上传影像</span>
+            <span class="step"><span class="n">2</span>一键检测</span>
+            <span class="step"><span class="n">3</span>查看标注与类别</span>
+          </div>
+        </div>
+
+        <div class="stage-body" id="imgResultWrap" style="display:none">
+          <img id="resultImg" class="preview" alt="检测结果">
+          <div id="count"></div>
+          <ul id="list"></ul>
+          <div id="clsResult" style="display:none; margin-top:12px; border-top:1px solid rgba(255,255,255,0.10); padding-top:12px">
+            <h3 style="margin:0 0 8px; font-size:13px; color:#8FA8B2; font-weight:700">病变类型识别</h3>
+            <div id="clsTop"></div>
+            <div id="clsBars"></div>
+            <div id="clsChartWrap" style="display:none; margin-top:12px; border-top:1px solid rgba(255,255,255,0.10); padding-top:10px">
+              <h3 style="margin:0 0 8px; font-size:13px; color:#8FA8B2; font-weight:700">当次识别置信度分布（14 类）</h3>
+              <div id="clsChart"></div>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -139,92 +411,232 @@
 
   <!-- ============ 页面 2：批量检测 ============ -->
   <div id="page-batch" class="page">
-    <div class="card">
-      <h2>选择图片（可多选）</h2>
-      <div class="drop" id="batchDrop">点击选择多张图片，或拖入文件夹中的图片</div>
-      <input type="file" id="batchFiles" accept="image/*" multiple style="display:none">
-      <div class="hint" id="batchCount">未选择图片</div>
+    <div class="p-left">
+      <div class="card">
+        <h2><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M9 3v18"/></svg></span>批量选择图片</h2>
+        <div class="drop" id="batchDrop">
+          <div class="dicon"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M9 3v18"/></svg></div>
+          点击选择多张图片，或拖入文件夹中的图片
+          <div class="dsub">支持 JPG / PNG 多选 · 本地批量处理</div>
+        </div>
+        <input type="file" id="batchFiles" accept="image/*" multiple style="display:none">
+        <div class="hint" id="batchCount">未选择图片</div>
+        <div class="thumb-grid" id="batchGrid" style="display:none"></div>
+        <div class="btnrow"><button class="btn secondary" id="btnBatchClear" style="display:none">清空列表</button></div>
+      </div>
+
+      <div class="card">
+        <h2><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10M4 12h16M4 17h7"/></svg></span>批量检测设置</h2>
+        <div class="setting">
+          <div class="shead"><span class="slabel">置信度</span><span class="sval" id="bConfVal">0.25</span></div>
+          <div class="sdesc">只显示把握超过该值的病变</div>
+          <input type="range" id="bConf" min="5" max="95" value="25">
+        </div>
+      </div>
+
+      <div class="status" id="batchStatus">等待开始…</div>
+      <div class="progress"><div id="batchBar"></div></div>
+      <button class="btn" id="btnBatch" disabled>开始批量检测</button>
     </div>
-    <div class="card">
-      <h2>批量检测设置</h2>
-      <div class="row"><label>置信度</label><input type="range" id="bConf" min="5" max="95" value="25"><span class="val" id="bConfVal">0.25</span></div>
-    </div>
-    <div class="status" id="batchStatus">等待开始…</div>
-    <div class="progress"><div id="batchBar"></div></div>
-    <button class="btn" id="btnBatch" disabled>开始批量检测</button>
-    <div class="card" id="batchResultWrap" style="display:none; margin-top:14px">
-      <h2>检测结果</h2>
-      <div id="batchSummary"></div>
-      <div class="tblwrap"><table id="batchTable"><thead><tr id="batchHead"></tr></thead><tbody id="batchBody"></tbody></table></div>
-      <button class="btn secondary" id="btnCsv" style="margin-top:10px" disabled>导出 CSV</button>
+
+    <div class="p-right">
+      <div class="stage">
+        <div class="stage-top">
+          <span class="chip">模式 <b>批量检测</b></span>
+          <span class="chip"><span class="cdot"></span><b>YOLOv8 · 本地推理</b></span>
+          <span class="chip" id="batchStageStatus">等待导入</span>
+        </div>
+
+        <div class="empty" id="batchEmpty">
+          <svg class="eill" viewBox="0 0 150 110" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="30" y="18" width="44" height="36" rx="6" stroke="#2B5566"/>
+            <rect x="82" y="18" width="44" height="36" rx="6" stroke="#0D9F78"/>
+            <rect x="30" y="62" width="44" height="36" rx="6" stroke="#0D9F78"/>
+            <rect x="82" y="62" width="44" height="36" rx="6" stroke="#2B5566"/>
+            <path d="m56 18-4-8h24" stroke="#2B5566"/>
+            <circle cx="118" cy="92" r="14" fill="rgba(16,185,129,0.10)" stroke="none"/>
+          </svg>
+          <div class="etitle">等待导入批量影像</div>
+          <div class="esub">在左侧一次选择多张图片，统一检测并汇总结果</div>
+          <div class="esteps">
+            <span class="step"><span class="n">1</span>批量选择</span>
+            <span class="step"><span class="n">2</span>统一检测</span>
+            <span class="step"><span class="n">3</span>汇总查看</span>
+          </div>
+        </div>
+
+        <div class="stage-body" id="batchResultWrap" style="display:none">
+          <div id="batchSummary"></div>
+          <div class="tblwrap"><table id="batchTable"><thead><tr id="batchHead"></tr></thead><tbody id="batchBody"></tbody></table></div>
+          <div class="btnrow"><button class="btn secondary" id="btnCsv" disabled>导出 CSV</button></div>
+        </div>
+      </div>
     </div>
   </div>
 
   <!-- ============ 页面 3：视频检测 ============ -->
   <div id="page-video" class="page">
-    <div class="card">
-      <h2>打开视频</h2>
-      <div class="drop" id="videoDrop">点击选择视频文件（MP4/MOV）</div>
-      <input type="file" id="videoFile" accept="video/*" style="display:none">
-      <div class="hint" id="videoName">未打开视频</div>
+    <div class="p-left">
+      <div class="card">
+        <h2><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5" width="14" height="14" rx="3"/><path d="m17 10 4-2v8l-4-2z"/></svg></span>打开视频</h2>
+        <div class="drop" id="videoDrop">
+          <div class="dicon"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round"><rect x="3" y="5" width="14" height="14" rx="3"/><path d="m17 10 4-2v8l-4-2z"/></svg></div>
+          点击选择视频文件（MP4 / MOV）
+          <div class="dsub">逐帧本地推理 · 画面不上传云端</div>
+        </div>
+        <input type="file" id="videoFile" accept="video/*" style="display:none">
+        <div class="hint" id="videoName">未打开视频</div>
+      </div>
+
+      <div class="card">
+        <h2><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10M4 12h16M4 17h7"/></svg></span>视频检测设置</h2>
+        <div class="row" style="margin:10px 0"><label>实时检测</label><input type="checkbox" id="realtime" checked><span class="hint" style="margin:0">帧叠加检测框（约 6 帧/秒）</span></div>
+        <div class="btnrow">
+          <button class="btn" id="btnPlay" disabled>播放</button>
+          <button class="btn secondary" id="btnPause" disabled>暂停</button>
+          <button class="btn secondary" id="btnStop" disabled>停止</button>
+        </div>
+        <button class="btn secondary" id="btnExport" disabled style="margin-top:10px">导出标注视频（完整处理）</button>
+        <div class="progress" style="display:none" id="exportBarWrap"><div id="exportBar"></div></div>
+        <div class="status teal" id="videoStatus">未打开视频</div>
+      </div>
     </div>
-    <canvas id="videoCanvas" class="preview" width="640" height="360"></canvas>
-    <div class="btnrow">
-      <button class="btn" id="btnPlay" disabled>播放</button>
-      <button class="btn secondary" id="btnPause" disabled>暂停</button>
-      <button class="btn secondary" id="btnStop" disabled>停止</button>
-    </div>
-    <div class="row" style="margin-top:12px"><label>实时检测</label><input type="checkbox" id="realtime" checked style="width:20px;height:20px"><span class="hint">帧叠加检测框（约 6 帧/秒）</span></div>
-    <div class="status teal" id="videoStatus">未打开视频</div>
-    <button class="btn secondary" id="btnExport" disabled>导出标注视频（完整处理）</button>
-    <div class="progress" style="display:none" id="exportBarWrap"><div id="exportBar"></div></div>
-    <div id="videoResultWrap" style="display:none" class="card">
-      <h2>标注视频</h2>
-      <video id="vidResult" controls playsinline></video>
-      <a class="dl" id="vidDl" download>下载标注视频</a>
+
+    <div class="p-right">
+      <div class="stage">
+        <div class="stage-top">
+          <span class="chip">模式 <b>视频检测</b></span>
+          <span class="chip"><span class="cdot"></span><b>YOLOv8 · 本地推理</b></span>
+          <span class="chip" id="videoStageStatus">等待导入</span>
+        </div>
+
+        <div class="empty" id="videoEmpty">
+          <svg class="eill" viewBox="0 0 150 110" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="22" y="20" width="106" height="64" rx="10" stroke="#2B5566"/>
+            <path d="M58 38l14 9-14 9z" stroke="#4ADE80" stroke-width="2.2" fill="rgba(16,185,129,0.12)"/>
+            <path d="M78 38l14 9-14 9z" stroke="#0D9F78" stroke-width="2.2"/>
+            <path d="M30 92h90" stroke="#2B5566"/>
+            <circle cx="30" cy="92" r="3" fill="#2B5566" stroke="none"/>
+            <circle cx="44" cy="92" r="3" fill="#2B5566" stroke="none"/>
+            <circle cx="58" cy="92" r="3" fill="#0D9F78" stroke="none"/>
+            <circle cx="72" cy="92" r="3" fill="#0D9F78" stroke="none"/>
+            <circle cx="86" cy="92" r="3" fill="#2B5566" stroke="none"/>
+          </svg>
+          <div class="etitle">等待导入内镜视频</div>
+          <div class="esub">上传视频后逐帧检测，实时叠加识别框</div>
+          <div class="esteps">
+            <span class="step"><span class="n">1</span>上传视频</span>
+            <span class="step"><span class="n">2</span>逐帧检测</span>
+            <span class="step"><span class="n">3</span>查看汇总</span>
+          </div>
+        </div>
+
+        <div class="stage-body" id="videoResultWrap" style="display:none">
+          <canvas id="videoCanvas" class="preview" width="640" height="360"></canvas>
+          <div id="videoLiveWrap" style="display:none" class="card" >
+            <h2>标注视频（完整处理导出）</h2>
+            <video id="vidResult" controls playsinline></video>
+            <a class="dl" id="vidDl" download>下载标注视频</a>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 
   <!-- ============ 页面 4：实时摄像头 ============ -->
   <div id="page-camera" class="page">
-    <div class="card">
-      <h2>摄像头设置</h2>
-      <div class="row"><label>设备</label><select id="camSelect"><option value="env">后置摄像头（默认）</option><option value="user">前置摄像头</option></select></div>
+    <div class="p-left">
+      <div class="card">
+        <h2><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="7" width="13" height="11" rx="3"/><path d="m16 11 5-3v8l-5-3z"/></svg></span>摄像头设置</h2>
+        <div class="row"><label>设备</label><select id="camSelect"><option value="env">后置摄像头（默认）</option><option value="user">前置摄像头</option></select></div>
+        <div class="btnrow">
+          <button class="btn" id="btnCamStart">开启摄像头</button>
+          <button class="btn secondary" id="btnCamStop" disabled>停止 / 释放</button>
+        </div>
+        <div class="status teal" id="camStatus">摄像头未开启</div>
+        <div class="hint">本地实时推理，画面不上传云端</div>
+      </div>
+
+      <div class="card">
+        <h2><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m21 15-4-4-8 8"/></svg></span>拍照检测（备用模式）</h2>
+        <div class="drop" id="camShot">
+          <div class="dicon"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round"><rect x="3" y="7" width="13" height="11" rx="3"/><path d="m16 11 5-3v8l-5-3z"/></svg></div>
+          点击调用相机拍照并检测
+        </div>
+        <input type="file" id="shotInput" accept="image/*" capture="environment" style="display:none">
+        <div class="warn" id="camWarn" style="display:none">⚠️ 实时摄像头需要 HTTPS 环境。请改用 <b>https://192.168.1.19:8443</b> 访问本页面；若摄像头仍被禁止，请先<a href="#" style="color:#D97706">下载并安装信任证书</a>（安装后在 设置→通用→关于本机→证书信任设置 中打开信任）。也可用「拍照检测」模式。</div>
+      </div>
     </div>
-    <div class="btnrow">
-      <button class="btn" id="btnCamStart">开启摄像头</button>
-      <button class="btn secondary" id="btnCamStop" disabled>停止 / 释放</button>
-    </div>
-    <div class="status teal" id="camStatus">摄像头未开启</div>
-    <canvas id="camCanvas" class="preview" width="640" height="480"></canvas>
-    <div class="card" style="margin-top:12px">
-      <h2>拍照检测（iPad 备用模式）</h2>
-      <div class="drop" id="camShot">点击调用相机拍照并检测</div>
-      <input type="file" id="shotInput" accept="image/*" capture="environment" style="display:none">
-      <div class="warn" id="camWarn" style="display:none">⚠️ 实时摄像头需要 HTTPS 环境。请改用 <b>https://192.168.1.19:8443</b> 访问本页面；若摄像头仍被禁止，请先<a href="#" style="color:#2DD4BF">下载并安装信任证书</a>（安装后在 设置→通用→关于本机→证书信任设置 中打开信任）。也可用下方「拍照检测」模式。</div>
+
+    <div class="p-right">
+      <div class="stage">
+        <div class="stage-top">
+          <span class="chip">模式 <b>实时摄像头</b></span>
+          <span class="chip"><span class="cdot"></span><b>YOLOv8 · 本地推理</b></span>
+          <span class="chip" id="camStageStatus">等待开启</span>
+        </div>
+
+        <div class="empty" id="camEmpty">
+          <svg class="eill" viewBox="0 0 150 110" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="20" y="28" width="72" height="52" rx="10" stroke="#2B5566"/>
+            <path d="m92 44 38-14v48L92 64z" stroke="#0D9F78"/>
+            <circle cx="56" cy="54" r="10" stroke="#4ADE80"/>
+            <circle cx="56" cy="54" r="4" stroke="#4ADE80"/>
+            <path d="M56 34v6M56 68v6M36 54h6M70 54h6" stroke="#2B5566"/>
+          </svg>
+          <div class="etitle">等待开启实时摄像头</div>
+          <div class="esub">授权摄像头后开启实时检测，画面全程在本机处理</div>
+          <div class="esteps">
+            <span class="step"><span class="n">1</span>授权摄像头</span>
+            <span class="step"><span class="n">2</span>开启检测</span>
+            <span class="step"><span class="n">3</span>查看实时标注</span>
+          </div>
+        </div>
+
+        <div class="stage-body" id="camResultWrap" style="display:none">
+          <canvas id="camCanvas" class="preview" width="640" height="480"></canvas>
+        </div>
+      </div>
     </div>
   </div>
-</div>
+
+  </div><!-- /layout -->
+
+  <!-- ============ 底部 14 类图例（能力矩阵） ============ -->
+  <footer class="legend">
+    <h3>可识别病变类型 · 14 类</h3>
+    <div class="lg-groups" id="legendChips"></div>
+  </footer>
+
+</div><!-- /app -->
 
 <script>
 /* ---------------- 公共 ---------------- */
 const $ = id => document.getElementById(id);
 const CLASS_NAMES = ['出血', '息肉'];
+/* 顺序与模型输出一致；color 按 4 组语义色；g=组号 */
 const CLS_CLASSES = [
-  { zh: "腺瘤（染色/切除边缘）", color: "#34D399" },
-  { zh: "Barrett食管与食管炎", color: "#2DD4BF" },
-  { zh: "出血", color: "#F87171" },
-  { zh: "结直肠癌", color: "#EF4444" },
-  { zh: "红斑", color: "#FCA5A5" },
-  { zh: "黏膜炎症", color: "#FB7185" },
-  { zh: "正常黏膜", color: "#94A3B8" },
-  { zh: "息肉（胶囊内镜）", color: "#FB923C" },
-  { zh: "结肠息肉", color: "#FBBF24" },
-  { zh: "胃息肉", color: "#FDE047" },
-  { zh: "切除后息肉", color: "#A3E635" },
-  { zh: "溃疡与糜烂", color: "#F472B6" },
-  { zh: "溃疡性结肠炎", color: "#38BDF8" },
-  { zh: "出血与血管病变", color: "#E879F9" },
+  { zh: "腺瘤（染色/切除边缘）", color: "#0D9F78", g: 1 },
+  { zh: "Barrett食管与食管炎", color: "#D97706", g: 2 },
+  { zh: "出血", color: "#E11D48", g: 3 },
+  { zh: "结直肠癌", color: "#E11D48", g: 3 },
+  { zh: "红斑", color: "#D97706", g: 2 },
+  { zh: "黏膜炎症", color: "#D97706", g: 2 },
+  { zh: "正常黏膜", color: "#64748B", g: 0 },
+  { zh: "息肉（胶囊内镜）", color: "#0D9F78", g: 1 },
+  { zh: "结肠息肉", color: "#0D9F78", g: 1 },
+  { zh: "胃息肉", color: "#0D9F78", g: 1 },
+  { zh: "切除后息肉", color: "#64748B", g: 0 },
+  { zh: "溃疡与糜烂", color: "#D97706", g: 2 },
+  { zh: "溃疡性结肠炎", color: "#D97706", g: 2 },
+  { zh: "出血与血管病变", color: "#E11D48", g: 3 },
+];
+const DET_COLORS = { '出血': '#E11D48', '息肉': '#0D9F78' };
+const LEGEND_GROUPS = [
+  { name: "正常与术后", color: "#64748B" },
+  { name: "息肉与腺瘤", color: "#0D9F78" },
+  { name: "炎症与溃疡", color: "#D97706" },
+  { name: "出血与肿瘤", color: "#E11D48" },
 ];
 let modelReady = false;
 let conf = () => $('conf').value/100, iou = () => $('iou').value/100;
@@ -247,22 +659,30 @@ const MODEL_SOURCES = ["./det_v8_fp16.onnx", "./model_fp16.onnx", "./model_fp32.
 
 function updateOfflineBar() {
   const bar = $('offlineBar'), txt = $('offlineText');
-  bar.style.display = 'block';
+  bar.style.display = 'flex';
   if (!window.isSecureContext) {
-    txt.innerHTML = '当前为 HTTP 连接：离线缓存与摄像头被浏览器禁用。想启用「脱离电脑」，请访问 <b>https://192.168.1.19:8443</b>，并按提示 <a href="#" style="color:#2DD4BF">下载安装信任证书</a>。';
+    bar.classList.add('loading');
+    txt.innerHTML = '当前为 HTTP 连接，离线缓存与摄像头受限。请改用 <b>https://192.168.1.19:8443</b> 访问并<a href="#" style="color:#D97706">安装信任证书</a>';
     return;
   }
-  if (localReady) { txt.innerHTML = '✅ 已启用本地推理——检测在 iPad 上完成，关闭电脑也能用。'; }
-  else if (localLoading) {
+  if (localReady) {
+    bar.classList.remove('loading');
+    txt.innerHTML = '✅ 模型已就绪';
+    $('modelBarFill').style.width = '100%';
+  } else if (localLoading) {
+    bar.classList.add('loading');
     txt.textContent = downloadPct >= 0
-      ? '正在下载模型到本机：' + downloadPct + '%（首次约 40MB，请保持页面在前台、屏幕常亮）…'
-      : '正在把模型下载到本机（首次约 40MB，请稍候）…';
+      ? '模型下载中 ' + downloadPct + '%（首次约 40MB，请保持页面开启）'
+      : '模型下载中（首次约 40MB，请保持页面开启）…';
+    $('modelBarFill').style.width = (downloadPct >= 0 ? downloadPct : 4) + '%';
+  } else if (localFailed) {
+    bar.classList.add('loading');
+    txt.innerHTML = '⚠️ 模型加载失败：' + (localErrorMsg || "未知错误") +
+      '　<a href="javascript:location.reload()" style="color:#D97706;font-weight:700">点此重试</a>';
+  } else {
+    bar.classList.add('loading');
+    txt.textContent = '本地推理引擎初始化中…';
   }
-  else if (localFailed) {
-    txt.innerHTML = '⚠️ 本地模型加载失败：' + (localErrorMsg || "未知错误") +
-      '　<a href="javascript:location.reload()" style="color:#2DD4BF;font-weight:600">点此重试</a>';
-  }
-  else { txt.textContent = '本地推理引擎初始化中…'; }
 }
 
 function refreshReady() {
@@ -436,15 +856,17 @@ async function localDetect(blob, confVal, iouVal) {
   const ctx = c.getContext('2d');
   ctx.drawImage(bmp, 0, 0, W, H);
   const lw = Math.max(2, W / 300);
-  ctx.lineWidth = lw; ctx.strokeStyle = '#2DD4BF'; ctx.fillStyle = '#2DD4BF';
+  ctx.lineWidth = lw;
   ctx.font = Math.max(12, W / 40) + 'px sans-serif';
   for (const d of detections) {
     const [x1, y1, x2, y2] = d.box;
+    const col = DET_COLORS[d.class] || '#0D9F78';
+    ctx.strokeStyle = col; ctx.fillStyle = col;
     ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
     const label = d.class + ' ' + d.conf.toFixed(2);
     const tw = ctx.measureText(label).width, th = Math.max(14, W / 36);
     ctx.fillRect(x1, y1 - th - lw, tw + 6, th);
-    ctx.fillStyle = '#04211C'; ctx.fillText(label, x1 + 3, y1 - lw - 4); ctx.fillStyle = '#2DD4BF';
+    ctx.fillStyle = '#fff'; ctx.fillText(label, x1 + 3, y1 - lw - 4);
   }
   return { count: detections.length, detections, annotated: c.toDataURL('image/jpeg', 0.92), width: W, height: H };
 }
@@ -486,7 +908,7 @@ async function initClsModel() {
 
 async function runClassification(blob) {
   const bmp = await createImageBitmap(blob);
-  // 与 YOLOv5 classify 一致的预处理：中心裁剪正方形 -> 320x320 -> RGB -> ImageNet 标准化
+  // 与训练一致的预处理：中心裁剪正方形 -> 320x320 -> RGB -> ImageNet 标准化
   const W = bmp.width, H = bmp.height;
   const m = Math.min(W, H);
   const sx = (W - m) / 2, sy = (H - m) / 2;
@@ -514,7 +936,7 @@ async function runClassification(blob) {
 
 function renderCls(all) {
   const top = all[0];
-  $('clsTop').innerHTML = top.zh + '　<span style="font-size:13px;color:#94A3B8">置信度 ' + (top.conf * 100).toFixed(1) + '%</span>';
+  $('clsTop').innerHTML = top.zh + '　<span style="font-size:13px;color:#8FA8B2">置信度 ' + (top.conf * 100).toFixed(1) + '%</span>';
   $('clsBars').innerHTML = all.slice(0, 3).map(t =>
     '<div class="clsBarRow">' +
     '<span style="width:130px;display:inline-block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + t.zh + '</span>' +
@@ -536,8 +958,13 @@ function renderCls(all) {
 if ('serviceWorker' in navigator && window.isSecureContext) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
-$('legendChips').innerHTML = CLS_CLASSES.map(c =>
-  '<span class="chip"><span class="dot" style="background:' + c.color + '"></span>' + c.zh + '</span>'
+/* 底部图例：按 4 组语义色渲染能力矩阵 */
+$('legendChips').innerHTML = LEGEND_GROUPS.map(g =>
+  '<div class="lg-group">' +
+  '<div class="ghead"><span class="gdot" style="background:' + g.color + '"></span>' + g.name + '</div>' +
+  '<div class="chips">' + CLS_CLASSES.filter(c => c.g === LEGEND_GROUPS.indexOf(g)).map(c =>
+    '<span class="chip"><span class="dot" style="background:' + c.color + '"></span>' + c.zh + '</span>'
+  ).join('') + '</div></div>'
 ).join('');
 initLocalModel();
 initClsModel();
@@ -573,19 +1000,38 @@ drop.addEventListener('drop', e => {
   if (e.dataTransfer.files.length) loadFile(e.dataTransfer.files[0]);
 });
 $('file').addEventListener('change', () => { if ($('file').files.length) loadFile($('file').files[0]); });
-$('conf').addEventListener('input', () => $('confVal').textContent = ($('conf').value/100).toFixed(2));
-$('iou').addEventListener('input', () => $('iouVal').textContent = ($('iou').value/100).toFixed(2));
-$('bConf').addEventListener('input', () => $('bConfVal').textContent = ($('bConf').value/100).toFixed(2));
+$('fileClear').addEventListener('click', () => {
+  currentFile = null; $('file').value = '';
+  $('fileInfo').classList.remove('show');
+  $('imgResultWrap').style.display = 'none'; $('imgEmpty').style.display = 'flex';
+  $('imgStageStatus').textContent = '等待输入';
+  $('imgStatus').textContent = '请先选择图片';
+});
+function paintSlider(el) {
+  const p = (el.value - el.min) / (el.max - el.min) * 100;
+  el.style.background = 'linear-gradient(to right, var(--teal) ' + p + '%, #E3E9F1 ' + p + '%)';
+  el.style.background = el.style.background.replace('var(--teal)', '#0D9F78');
+}
+$('conf').addEventListener('input', () => { $('confVal').textContent = ($('conf').value/100).toFixed(2); paintSlider($('conf')); });
+$('iou').addEventListener('input', () => { $('iouVal').textContent = ($('iou').value/100).toFixed(2); paintSlider($('iou')); });
+$('bConf').addEventListener('input', () => { $('bConfVal').textContent = ($('bConf').value/100).toFixed(2); paintSlider($('bConf')); });
+paintSlider($('conf')); paintSlider($('iou')); paintSlider($('bConf'));
 
 function loadFile(f) {
   currentFile = f;
   $('preview').src = URL.createObjectURL(f);
-  $('preview').style.display = 'block';
+  $('fileName').textContent = f.name;
+  $('fileSize').textContent = (f.size / 1024 / 1024).toFixed(2) + ' MB · ' + (f.type || 'image');
+  $('fileInfo').classList.add('show');
   $('imgResultWrap').style.display = 'none';
+  $('imgEmpty').style.display = 'flex';
+  $('imgStageStatus').textContent = '已选择：' + f.name;
   $('imgStatus').textContent = '图片已就绪';
 }
 function showResults(data) {
   lastData = data;
+  $('imgEmpty').style.display = 'none';
+  $('imgStageStatus').textContent = '识别完成';
   $('resultImg').src = data.annotated;
   $('count').textContent = data.count === 0
     ? '未检测到出血/息肉框（病变类型识别见下方）'
@@ -600,7 +1046,7 @@ function showResults(data) {
       ul.appendChild(li);
     }
   }
-  $('imgResultWrap').style.display = 'block';
+  $('imgResultWrap').style.display = 'flex';
   const clsBox = $('clsResult');
   clsBox.style.display = 'block';
   if (clsReady && currentFile) {
@@ -635,7 +1081,7 @@ async function annotateWithClass(top) {
     const th = fs * 1.5;
     ctx.fillStyle = top.color;
     ctx.fillRect(pad, pad, tw + th * 0.7, th);
-    ctx.fillStyle = '#04211C';
+    ctx.fillStyle = '#fff';
     ctx.fillText(label, pad + th * 0.35, pad + th * 0.78);
     $('resultImg').src = c.toDataURL('image/jpeg', 0.92);
   } catch (e) { /* 标注失败则保留原图 */ }
@@ -644,6 +1090,7 @@ $('btnDetect').addEventListener('click', async () => {
   if (!modelReady && !localReady) { $('imgStatus').textContent = '模型未就绪（本地模型仍在下载，请稍候）'; return; }
   if (!currentFile) { $('imgStatus').textContent = '请先选择图片'; return; }
   $('btnDetect').disabled = true; $('imgStatus').textContent = '检测中…';
+  $('imgStageStatus').textContent = '检测中…';
   try {
     const data = await runDetection(currentFile, conf(), iou());
     if (data.error) throw new Error(data.error);
@@ -664,11 +1111,35 @@ bdrop.addEventListener('drop', e => {
   if (e.dataTransfer.files.length) setBatchFiles([...e.dataTransfer.files]);
 });
 $('batchFiles').addEventListener('change', () => { if ($('batchFiles').files.length) setBatchFiles([...$('batchFiles').files]); });
+$('btnBatchClear').addEventListener('click', () => {
+  batchFiles = []; $('batchFiles').value = '';
+  renderBatchGrid(); $('batchCount').textContent = '未选择图片';
+  $('btnBatch').disabled = true;
+});
+
+function renderBatchGrid() {
+  const grid = $('batchGrid');
+  if (!batchFiles.length) { grid.style.display = 'none'; $('btnBatchClear').style.display = 'none'; return; }
+  grid.style.display = 'grid';
+  $('btnBatchClear').style.display = 'block';
+  grid.innerHTML = batchFiles.map((f, i) =>
+    '<div class="titem"><img src="' + URL.createObjectURL(f) + '" alt=""><button class="tclose" data-i="' + i + '">✕</button></div>'
+  ).join('');
+  grid.querySelectorAll('.tclose').forEach(b => b.addEventListener('click', () => {
+    batchFiles.splice(Number(b.dataset.i), 1);
+    renderBatchGrid();
+    $('batchCount').textContent = batchFiles.length ? '已选择 ' + batchFiles.length + ' 张图片' : '未选择图片';
+    $('btnBatch').disabled = batchFiles.length === 0;
+  }));
+}
 
 function setBatchFiles(files) {
   batchFiles = files.filter(f => f.type.startsWith('image/'));
-  $('batchCount').textContent = '已选择 ' + batchFiles.length + ' 张图片';
+  $('batchCount').textContent = '已选择 ' + batchFiles.length + ' 张图片' +
+    (batchFiles.length ? ' · ' + (files.reduce((s, f) => s + f.size, 0) / 1024 / 1024).toFixed(1) + ' MB' : '');
   $('btnBatch').disabled = batchFiles.length === 0;
+  renderBatchGrid();
+  $('batchStageStatus').textContent = batchFiles.length ? '已导入 ' + batchFiles.length + ' 张' : '等待导入';
 }
 let batchRows = [];
 $('btnBatch').addEventListener('click', async () => {
@@ -676,6 +1147,8 @@ $('btnBatch').addEventListener('click', async () => {
   $('btnBatch').disabled = true;
   $('batchStatus').textContent = '检测中…';
   $('batchResultWrap').style.display = 'none';
+  $('batchEmpty').style.display = 'flex';
+  $('batchStageStatus').textContent = '批量检测中…';
   batchRows = [];
   const total = batchFiles.length;
   for (let i = 0; i < total; i++) {
@@ -705,7 +1178,9 @@ function renderBatchTable() {
     body.insertAdjacentHTML('beforeend', '<tr>' + cells.map((c, i) => i === 0 ? '<td>' + c + '</td>' : '<td class="num">' + c + '</td>').join('') + '</tr>');
   }
   $('btnCsv').disabled = false;
-  $('batchResultWrap').style.display = 'block';
+  $('batchResultWrap').style.display = 'flex';
+  $('batchEmpty').style.display = 'none';
+  $('batchStageStatus').textContent = '检测完成';
 }
 $('btnCsv').addEventListener('click', () => {
   const head = ['文件名', '目标总数', ...CLASS_NAMES];
@@ -741,8 +1216,12 @@ function openVideoFile(f) {
     const c = $('videoCanvas');
     c.width = videoEl.videoWidth; c.height = videoEl.videoHeight;
     videoLoaded = true;
-    $('videoName').textContent = f.name + '（' + videoEl.videoWidth + 'x' + videoEl.videoHeight + '）';
+    const mins = Math.floor(videoEl.duration / 60), secs = Math.round(videoEl.duration % 60);
+    $('videoName').textContent = f.name + '（' + videoEl.videoWidth + 'x' + videoEl.videoHeight + ' · ' + mins + ':' + String(secs).padStart(2,'0') + ' · ' + (f.size / 1024 / 1024).toFixed(1) + ' MB）';
     $('btnPlay').disabled = false; $('btnStop').disabled = false; $('btnExport').disabled = false;
+    $('videoEmpty').style.display = 'none';
+    $('videoResultWrap').style.display = 'flex';
+    $('videoStageStatus').textContent = '已导入：' + f.name;
     drawVideoFrame();
   });
   videoEl.addEventListener('ended', () => { videoPlaying = false; $('btnPlay').disabled = false; $('btnPause').disabled = true; });
@@ -761,6 +1240,7 @@ function drawVideoFrame() {
           drawBoxesOnCanvas(ctx, dets, c.width, c.height);
           const fps = 1000 / (performance.now() - now);
           $('videoStatus').textContent = '实时检测 FPS ' + fps.toFixed(1) + ' · ' + c.width + 'x' + c.height;
+          $('videoStageStatus').textContent = '实时检测中 · FPS ' + fps.toFixed(1);
         }).catch(()=>{}).finally(() => { videoInFlight = false; });
       }, 'image/jpeg', 0.9);
     }
@@ -769,16 +1249,17 @@ function drawVideoFrame() {
 }
 function drawBoxesOnCanvas(ctx, dets, w, h) {
   const lw = Math.max(2, w / 300);
-  ctx.lineWidth = lw; ctx.strokeStyle = '#2DD4BF'; ctx.fillStyle = '#2DD4BF'; ctx.font = Math.max(12, w/40) + 'px sans-serif';
+  ctx.lineWidth = lw; ctx.font = Math.max(12, w/40) + 'px sans-serif';
   for (const d of dets) {
     const [x1, y1, x2, y2] = d.box;
+    const col = DET_COLORS[d.class] || '#0D9F78';
+    ctx.strokeStyle = col; ctx.fillStyle = col;
     ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
     const label = d.class + ' ' + d.conf.toFixed(2);
     const tw = ctx.measureText(label).width;
     ctx.fillRect(x1, y1 - lw - Math.max(14, w/36), tw + 6, Math.max(14, w/36));
-    ctx.fillStyle = '#04211C';
+    ctx.fillStyle = '#fff';
     ctx.fillText(label, x1 + 3, y1 - lw - 4);
-    ctx.fillStyle = '#2DD4BF';
   }
 }
 $('btnPlay').addEventListener('click', () => { if (videoEl) { videoEl.play(); videoPlaying = true; $('btnPlay').disabled = true; $('btnPause').disabled = false; } });
@@ -789,6 +1270,7 @@ $('btnStop').addEventListener('click', () => {
   $('btnPlay').disabled = false; $('btnPause').disabled = true;
   const c = $('videoCanvas'); c.getContext('2d').clearRect(0, 0, c.width, c.height);
   $('videoStatus').textContent = '已停止';
+  $('videoStageStatus').textContent = '已停止';
 });
 /* 导出标注视频（服务端完整逐帧处理） */
 $('btnExport').addEventListener('click', async () => {
@@ -813,12 +1295,13 @@ $('btnExport').addEventListener('click', async () => {
       if (p.finished) break;
     }
     $('exportBar').style.width = '100%';
-    $('videoResultWrap').style.display = 'block';
+    $('videoLiveWrap').style.display = 'block';
     const v = $('vidResult');
     v.src = '/api/video_result/' + job;
     v.play();
     $('vidDl').href = '/api/video_result/' + job;
     $('videoStatus').textContent = '标注视频已生成';
+    $('videoStageStatus').textContent = '标注视频已生成';
   } catch (err) { $('videoStatus').textContent = '出错：' + err.message; }
   finally { $('btnExport').disabled = false; }
 });
@@ -857,6 +1340,9 @@ $('btnCamStart').addEventListener('click', async () => {
     document.body.appendChild(v);
     await new Promise(r => v.addEventListener('loadedmetadata', r, { once: true }));
     c.width = v.videoWidth; c.height = v.videoHeight;
+    $('camEmpty').style.display = 'none';
+    $('camResultWrap').style.display = 'flex';
+    $('camStageStatus').textContent = '实时运行中';
     const ctx = c.getContext('2d');
     (function camLoop() {
       if (!camStream) return;
@@ -871,6 +1357,7 @@ $('btnCamStart').addEventListener('click', async () => {
             const dt = performance.now() - now;
             camFps = 0.9 * camFps + 0.1 * (1000 / dt);
             $('camStatus').textContent = '实时检测 FPS ' + camFps.toFixed(1) + ' · ' + c.width + 'x' + c.height;
+            $('camStageStatus').textContent = '实时运行中 · FPS ' + camFps.toFixed(1);
           }).catch(()=>{}).finally(() => { camInFlight = false; });
         }, 'image/jpeg', 0.85);
       }
@@ -886,6 +1373,7 @@ $('btnCamStop').addEventListener('click', () => {
   if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; }
   const c = $('camCanvas'); c.getContext('2d').clearRect(0, 0, c.width, c.height);
   $('camStatus').textContent = '摄像头已释放';
+  $('camStageStatus').textContent = '已停止';
   $('btnCamStart').disabled = false; $('btnCamStop').disabled = true;
 });
 
