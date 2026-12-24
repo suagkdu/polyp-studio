@@ -243,7 +243,7 @@ let ortSession = null, localReady = false, localLoading = false, localFailed = f
 let downloadPct = -1;
 let localErrorMsg = "";
 const LOCAL_IMG = 512, LOCAL_N = 16128;
-const MODEL_SOURCES = ["./model_fp16.onnx", "./model_fp32.onnx"];
+const MODEL_SOURCES = ["./det_v8_fp16.onnx", "./model_fp16.onnx", "./model_fp32.onnx"];
 
 function updateOfflineBar() {
   const bar = $('offlineBar'), txt = $('offlineText');
@@ -386,11 +386,52 @@ function decodeOutput(data, r, left, top, W, H, confThr, iouThr) {
   }));
 }
 
+/* v8 检测解码：输出 [1, 6, N]（cx,cy,w,h,cls0,cls1，无 objectness） */
+function decodeOutputV8(data, N, r, left, top, W, H, confThr, iouThr) {
+  const raw = [];
+  for (let n = 0; n < N; n++) {
+    const cx = data[n], cy = data[N + n], w = data[2 * N + n], h = data[3 * N + n];
+    const c0 = data[4 * N + n], c1 = data[5 * N + n];
+    const cls = c1 > c0 ? 1 : 0;
+    const conf = Math.max(c0, c1);
+    if (conf < confThr) continue;
+    const x = (cx - left) / r, y = (cy - top) / r;
+    const bw = w / r, bh = h / r;
+    raw.push({ box: [x - bw / 2, y - bh / 2, x + bw / 2, y + bh / 2], cls, conf });
+  }
+  const dets = [];
+  for (const c of [0, 1]) {
+    const idx = [];
+    for (let i = 0; i < raw.length; i++) if (raw[i].cls === c) idx.push(i);
+    const b = idx.map(i => raw[i].box), s = idx.map(i => raw[i].conf);
+    nms(b, s, iouThr).forEach(k => dets.push({ box: b[k], cls: c, conf: s[k] }));
+  }
+  dets.sort((a, b) => b.conf - a.conf);
+  return dets.map(d => ({
+    class: CLASS_NAMES[d.cls] || String(d.cls),
+    conf: d.conf,
+    box: [
+      Math.max(0, Math.min(W - 1, d.box[0])),
+      Math.max(0, Math.min(H - 1, d.box[1])),
+      Math.max(0, Math.min(W - 1, d.box[2])),
+      Math.max(0, Math.min(H - 1, d.box[3])),
+    ].map(v => Math.round(v)),
+  }));
+}
+
+/* 按输出形状分派 v5/v8 解码 */
+function decodeAny(output, r, left, top, W, H, confThr, iouThr) {
+  if (output.dims && output.dims.length === 3 && output.dims[1] === 6) {
+    return decodeOutputV8(output.data, output.dims[2], r, left, top, W, H, confThr, iouThr);
+  }
+  return decodeOutput(output.data, r, left, top, W, H, confThr, iouThr);
+}
+
 async function localDetect(blob, confVal, iouVal) {
   const bmp = await createImageBitmap(blob);
   const { t, r, left, top, W, H } = letterboxTensor(bmp, LOCAL_IMG);
   const res = await ortSession.run({ images: new ort.Tensor('float32', t, [1, 3, LOCAL_IMG, LOCAL_IMG]) });
-  const detections = decodeOutput(res.output0.data, r, left, top, W, H, confVal, iouVal);
+  const detections = decodeAny(res.output0, r, left, top, W, H, confVal, iouVal);
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const ctx = c.getContext('2d');
   ctx.drawImage(bmp, 0, 0, W, H);
@@ -418,7 +459,7 @@ async function detectBoxes(blob, confVal, iouVal) {
     const bmp = await createImageBitmap(blob);
     const { t, r, left, top, W, H } = letterboxTensor(bmp, LOCAL_IMG);
     const res = await ortSession.run({ images: new ort.Tensor('float32', t, [1, 3, LOCAL_IMG, LOCAL_IMG]) });
-    return decodeOutput(res.output0.data, r, left, top, W, H, confVal, iouVal);
+    return decodeAny(res.output0, r, left, top, W, H, confVal, iouVal);
   }
   const d = await apiDetect(blob, confVal, iouVal);
   return d.detections || [];
@@ -430,11 +471,16 @@ const CLS_IMG = 320;
 
 async function initClsModel() {
   try {
-    const resp = await fetch('./cls_fp16.onnx');
-    if (!resp.ok) return;
-    const buf = await resp.arrayBuffer();
-    clsSession = await ort.InferenceSession.create(buf, { executionProviders: ['wasm'] });
-    clsReady = true;
+    for (const src of ['./cls_v8_fp16.onnx', './cls_fp16.onnx']) {
+      try {
+        const resp = await fetch(src);
+        if (!resp.ok) continue;
+        const buf = await resp.arrayBuffer();
+        clsSession = await ort.InferenceSession.create(buf, { executionProviders: ['wasm'] });
+        clsReady = true;
+        break;
+      } catch (e) { /* 尝试下一个 */ }
+    }
   } catch (err) { console.warn('cls model unavailable', err); }
 }
 
