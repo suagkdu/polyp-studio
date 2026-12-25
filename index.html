@@ -685,13 +685,25 @@ const MODEL_SOURCES = ["./det_v8_fp16.onnx", "./model_fp16.onnx", "./model_fp32.
 /* ===== 统一模型状态机（loading / ready / error）+ Cache Storage 缓存 ===== */
 const MODEL_CACHE = 'polyp-models-v1';
 const MODEL_STATE = {
-  det: { status: 'idle', pct: 0, error: '', src: '' },
-  cls: { status: 'idle', pct: 0, error: '', src: '' },
+  det: { status: 'idle', pct: 0, error: '', src: '', fromCache: false },
+  cls: { status: 'idle', pct: 0, error: '', src: '', fromCache: false },
 };
 let detLoadPromise = null, clsLoadPromise = null;
 
+/* ModelManager（模块级单例）：整个页面生命周期内每个模型只创建一个 ORT InferenceSession；
+   图像/批量/视频/摄像头/分类全部复用同一 ortSession / clsSession，检测函数内绝不重复初始化。 */
+const ModelManager = {
+  state: MODEL_STATE,
+  loadDet: () => initLocalModel(),
+  loadCls: () => initClsModel(),
+  retry: () => retryModelLoad(),
+  get detReady() { return localReady; },
+  get clsReady() { return clsReady; },
+};
+
 /* 模型权重缓存加载：Cache Storage 命中直接使用；未命中流式下载并写缓存 */
 async function loadModelBuffer(src, onProgress) {
+  const tStart = performance.now();
   try {
     if ('caches' in window) {
       const cache = await caches.open(MODEL_CACHE);
@@ -699,11 +711,11 @@ async function loadModelBuffer(src, onProgress) {
       if (hit) {
         const buf = await hit.arrayBuffer();
         onProgress && onProgress(100);
-        console.log('[model] 缓存命中:', src);
+        console.log('[model] 命中本地缓存: ' + src + ' (' + Math.round(performance.now() - tStart) + ' ms, ' + (buf.byteLength / 1e6).toFixed(1) + ' MB)');
         return { buf, fromCache: true };
       }
     }
-  } catch (e) { /* 忽略缓存错误 */ }
+  } catch (e) { console.warn('[model] Cache Storage 读取失败:', e); }
   const resp = await fetch(src, { cache: 'force-cache' });
   if (!resp.ok) throw new Error('HTTP ' + resp.status);
   const total = Number(resp.headers.get('Content-Length')) || 0;
@@ -717,14 +729,30 @@ async function loadModelBuffer(src, onProgress) {
   }
   if (total && received < total * 0.99) throw new Error('下载不完整 ' + received + '/' + total);
   const buf = await new Blob(chunks).arrayBuffer();
+  console.log('[model] 从网络下载: ' + src + ' (' + (received / 1e6).toFixed(1) + ' MB, ' + Math.round(performance.now() - tStart) + ' ms)');
   try {
     if ('caches' in window) {
       const cache = await caches.open(MODEL_CACHE);
       await cache.put(src, new Response(buf.slice(0), { headers: { 'Content-Type': 'application/octet-stream' } }));
+      console.log('[model] 已写入本地缓存:', src);
+    } else {
+      console.warn('[model] 浏览器不支持 Cache Storage，无法缓存模型权重');
     }
-  } catch (e) { /* 缓存写失败不影响使用 */ }
+  } catch (e) { console.warn('[model] 写入本地缓存失败:', e); }
   return { buf, fromCache: false };
 }
+
+/* 向浏览器申请持久化存储，降低系统清理模型缓存的可能性 */
+(function requestPersistentStorage() {
+  try {
+    if (navigator.storage && navigator.storage.persist) {
+      navigator.storage.persisted().then(p => {
+        if (p) { console.log('[storage] 持久化存储: 已持久化'); return; }
+        navigator.storage.persist().then(ok => console.log('[storage] 持久化存储:', ok)).catch(() => {});
+      }).catch(() => {});
+    }
+  } catch (e) { /* 忽略 */ }
+})();
 
 /* 顶部状态胶囊 + Tab 状态徽章 + 右侧舞台模型标签：统一读取 MODEL_STATE */
 function renderModelStatus() {
@@ -744,7 +772,7 @@ function renderModelStatus() {
   const anyError = det.status === 'error' || cls.status === 'error';
   if (allReady) {
     bar.classList.remove('loading');
-    txt.innerHTML = '✅ 模型已就绪';
+    txt.innerHTML = '✅ 模型已就绪' + (det.fromCache && cls.fromCache ? '（本地缓存）' : '');
     $('modelBarFill').style.width = '100%';
     setChip('YOLOv8 · 模型就绪');
   } else if (anyError) {
@@ -760,13 +788,15 @@ function renderModelStatus() {
     const parts = [];
     parts.push(det.status === 'ready' ? '画框就绪' : ('画框 ' + (det.pct || 0) + '%'));
     parts.push(cls.status === 'ready' ? '分类就绪' : ('分类 ' + (cls.pct || 0) + '%'));
-    txt.textContent = '模型加载中：' + parts.join(' · ');
+    txt.textContent = '模型预加载中：' + parts.join(' · ');
     const pct = Math.round(((det.pct || 0) + (cls.pct || 0)) / 2);
     $('modelBarFill').style.width = pct + '%';
-    setChip('YOLOv8 · 模型加载中 ' + pct + '%');
+    setChip('YOLOv8 · 预加载 ' + pct + '%');
   }
   document.querySelectorAll('.stageModelChip').forEach(el => {
-    el.textContent = allReady ? 'YOLOv8 · 模型就绪' : (anyError ? 'YOLOv8 · 加载失败' : 'YOLOv8 · 推理准备中');
+    el.textContent = allReady ? 'YOLOv8 · 模型就绪'
+      : (anyError ? 'YOLOv8 · 加载失败'
+        : (det.status === 'ready' ? 'YOLOv8 · 就绪（分类预加载中）' : 'YOLOv8 · 预加载中'));
   });
   refreshClsPanel();
 }
@@ -784,11 +814,22 @@ function refreshReady() {
   }
 }
 
+/* 分类模型后台延迟预加载：画框模型就绪后再启动，不抢占首屏与首个可交互时机 */
+let clsPreloadScheduled = false;
+function scheduleClsPreload() {
+  if (clsPreloadScheduled || clsReady || clsLoadPromise) return;
+  clsPreloadScheduled = true;
+  const run = () => { initClsModel(); };
+  if ('requestIdleCallback' in window) requestIdleCallback(run, { timeout: 1200 });
+  else setTimeout(run, 60);
+}
+
 function initLocalModel() {
   if (detLoadPromise) return detLoadPromise;
   if (localReady) return Promise.resolve();
   detLoadPromise = (async () => {
     const S = MODEL_STATE.det;
+    const tLoad = performance.now();
     S.status = 'loading'; S.pct = 0; S.error = '';
     localLoading = true; localFailed = false; downloadPct = 0; localErrorMsg = '';
     renderModelStatus();
@@ -804,10 +845,13 @@ function initLocalModel() {
             S.pct = p; downloadPct = p; renderModelStatus();
           });
           S.src = src;
+          S.fromCache = fromCache;
+          const tCreate = performance.now();
           ortSession = await ort.InferenceSession.create(buf, { executionProviders: ['wasm'] });
           localReady = true; localLoading = false;
           S.status = 'ready'; S.pct = 100;
-          console.log('[model] 画框模型就绪:', src, fromCache ? '（缓存）' : '（新下载）');
+          console.log('[model] 画框模型就绪: ' + src + ' ' + (fromCache ? '（本地缓存）' : '（新下载）') +
+            ' 会话创建 ' + Math.round(performance.now() - tCreate) + ' ms，总 ' + Math.round(performance.now() - tLoad) + ' ms');
           break;
         } catch (err) {
           lastErr = err;
@@ -823,6 +867,7 @@ function initLocalModel() {
     }
     renderModelStatus();
     refreshReady();
+    scheduleClsPreload();
   })();
   return detLoadPromise;
 }
@@ -1024,6 +1069,7 @@ function initClsModel() {
   if (clsReady) return Promise.resolve();
   clsLoadPromise = (async () => {
     const S = MODEL_STATE.cls;
+    const tLoad = performance.now();
     S.status = 'loading'; S.pct = 0; S.error = '';
     renderModelStatus();
     try {
@@ -1035,10 +1081,13 @@ function initClsModel() {
             S.pct = p; renderModelStatus();
           });
           S.src = src;
+          S.fromCache = fromCache;
+          const tCreate = performance.now();
           clsSession = await ort.InferenceSession.create(buf, { executionProviders: ['wasm'] });
           clsVariant = src.indexOf('v8') >= 0 ? 'v8' : 'v5';
           clsReady = true; S.status = 'ready'; S.pct = 100;
-          console.log('[model] 分类模型就绪:', src, fromCache ? '（缓存）' : '（新下载）', '变体:', clsVariant);
+          console.log('[model] 分类模型就绪: ' + src + ' ' + (fromCache ? '（本地缓存）' : '（新下载）') +
+            ' 变体:' + clsVariant + ' 会话创建 ' + Math.round(performance.now() - tCreate) + ' ms，总 ' + Math.round(performance.now() - tLoad) + ' ms');
           break;
         } catch (err) {
           lastErr = err;
@@ -1074,7 +1123,7 @@ function refreshClsPanel() {
     retry.style.display = 'inline-block';
   } else {
     st.style.display = 'block';
-    st.textContent = '正在加载分类模型… ' + (S.pct > 0 ? S.pct + '%' : '');
+    st.textContent = '分类模型后台预加载中… ' + (S.pct > 0 ? S.pct + '%' : '');
     retry.style.display = 'none';
   }
 }
@@ -1197,8 +1246,7 @@ if (window.visualViewport) {
   window.visualViewport.addEventListener('scroll', measureSafeTop);
 }
 
-initLocalModel();
-initClsModel();
+initLocalModel(); /* 先加载画框模型；分类模型由 scheduleClsPreload() 在空闲/画框就绪后后台预加载 */
 $('clsRetry').addEventListener('click', () => {
   if (MODEL_STATE.cls.status === 'error') { clsLoadPromise = null; initClsModel(); }
 });
