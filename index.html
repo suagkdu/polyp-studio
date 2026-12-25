@@ -9,7 +9,7 @@
 <link rel="apple-touch-icon" href="https://suagkdu.github.io/polyp-studio/icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Polyp Studio">
 <meta name="theme-color" content="#F2F6FB">
 <script src="./ort.min.js"></script>
@@ -34,17 +34,31 @@
     --c-bleed: #E11D48;                  /* 出血/肿瘤 */
     --radius-card: 18px;
     --radius-stage: 22px;
+    /* 顶部安全区：env 为系统安全区；--top-safe-offset 由 JS 动态测量后覆盖（含宿主遮挡） */
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --top-safe-offset: env(safe-area-inset-top, 0px);
   }
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
-  html, body { background: var(--bg); color: var(--text); min-height: 100vh; }
+  html, body { background: var(--bg); color: var(--text); height: 100%; }
   body {
     font-family: Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
     background:
       radial-gradient(720px 380px at 0% 0%, rgba(14,165,120,0.14), transparent 60%),
       radial-gradient(720px 380px at 100% 0%, rgba(37,99,235,0.10), transparent 60%),
       var(--bg);
+    overflow: hidden; /* 滚动交给 .app-scroll，顶部安全区内的内容永远不会被遮挡 */
   }
-  .app { max-width: 1280px; margin: 0 auto; padding: 20px 24px 40px; }
+  /* 主滚动容器：从顶部安全偏移之下开始，任何滚动位置内容都不进入遮挡区 */
+  .app-scroll {
+    position: fixed; left: 0; right: 0; bottom: 0;
+    top: var(--top-safe-offset);
+    overflow-y: auto; overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    scroll-padding-top: 16px;
+    overscroll-behavior: contain;
+  }
+  .app { max-width: 1280px; margin: 0 auto; padding: 16px 24px calc(40px + var(--safe-bottom)); }
 
   /* ================= 顶部 Header ================= */
   .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
@@ -149,14 +163,19 @@
     background: rgba(13,159,120,0.10); border-radius: 8px; padding: 3px 10px; min-width: 46px; text-align: center;
   }
   input[type=range] {
-    -webkit-appearance: none; appearance: none; width: 100%; height: 34px; background: transparent; outline: none;
-    /* 轨道在每行 JS 里用渐变填充覆盖 */
+    -webkit-appearance: none; appearance: none; width: 100%; height: 44px; background: transparent; outline: none;
+    --fill: 25%; /* JS 在 input 时更新该变量，填充只作用于 6px 轨道 */
   }
-  input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: #E3E9F1; }
+  input[type=range]::-webkit-slider-runnable-track {
+    height: 6px; border-radius: 3px;
+    background: linear-gradient(90deg, var(--teal) 0%, var(--teal2) var(--fill), #E3E9F1 var(--fill), #E3E9F1 100%);
+  }
   input[type=range]::-webkit-slider-thumb {
     -webkit-appearance: none; width: 24px; height: 24px; margin-top: -9px; border-radius: 50%;
-    background: #fff; border: 3px solid var(--teal); box-shadow: 0 3px 8px rgba(15,23,42,0.18); cursor: pointer;
+    background: #fff; border: 3px solid var(--teal); box-shadow: 0 3px 10px rgba(15,23,42,0.22); cursor: pointer;
   }
+  input[type=range]::-moz-range-track { height: 6px; border-radius: 3px; background: #E3E9F1; }
+  input[type=range]::-moz-range-progress { height: 6px; border-radius: 3px; background: var(--teal); }
 
   /* 主按钮 */
   button.btn {
@@ -233,7 +252,8 @@
     display: block; margin: 0 auto; background: #04151D;
   }
   canvas.preview { width: 100%; }
-  #resultImg { max-height: 420px; width: auto; }
+  /* 结果图在可用高度内等比缩放，不裁切 */
+  #resultImg { max-height: min(58vh, 520px); max-width: 100%; width: auto; height: auto; object-fit: contain; }
   .stage .card { background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.10); box-shadow: none; }
   .stage .card h2 { color: #EAF5F2; }
   #count { color: #EAF5F2; font-weight: 700; font-size: 14px; margin: 12px 0 6px; }
@@ -283,6 +303,7 @@
 </style>
 </head>
 <body>
+<div class="app-scroll" id="appScroll">
 <div class="app">
 
   <!-- ============ Header ============ -->
@@ -324,7 +345,7 @@
       <svg viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="13" height="11" rx="3"/><path d="m16 11 5-3v8l-5-3z"/></svg>
       实时摄像头
     </button>
-    <span class="tab-status">YOLOv8 · 本地推理</span>
+    <span class="tab-status" id="tabStatus">YOLOv8 · 本地推理</span>
   </nav>
 
   <div class="layout">
@@ -369,7 +390,7 @@
       <div class="stage">
         <div class="stage-top">
           <span class="chip">模式 <b>图像检测</b></span>
-          <span class="chip"><span class="cdot"></span><b>YOLOv8 · 本地推理</b></span>
+          <span class="chip"><span class="cdot"></span><b class="stageModelChip">YOLOv8 · 本地推理</b></span>
           <span class="chip" id="imgStageStatus">等待输入</span>
         </div>
 
@@ -394,10 +415,13 @@
         <div class="stage-body" id="imgResultWrap" style="display:none">
           <img id="resultImg" class="preview" alt="检测结果">
           <div id="count"></div>
+          <div id="detDebug" style="font-size:11px; color:#7f99a3; margin:2px 0 6px"></div>
           <ul id="list"></ul>
           <div id="clsResult" style="display:none; margin-top:12px; border-top:1px solid rgba(255,255,255,0.10); padding-top:12px">
             <h3 style="margin:0 0 8px; font-size:13px; color:#8FA8B2; font-weight:700">病变类型识别</h3>
             <div id="clsTop"></div>
+            <div id="clsStatus" style="display:none; font-size:13px; color:#8FA8B2; margin-top:4px"></div>
+            <button id="clsRetry" class="btn secondary" style="display:none; margin-top:8px; min-height:44px">重新加载分类模型</button>
             <div id="clsBars"></div>
             <div id="clsChartWrap" style="display:none; margin-top:12px; border-top:1px solid rgba(255,255,255,0.10); padding-top:10px">
               <h3 style="margin:0 0 8px; font-size:13px; color:#8FA8B2; font-weight:700">当次识别置信度分布（14 类）</h3>
@@ -443,7 +467,7 @@
       <div class="stage">
         <div class="stage-top">
           <span class="chip">模式 <b>批量检测</b></span>
-          <span class="chip"><span class="cdot"></span><b>YOLOv8 · 本地推理</b></span>
+          <span class="chip"><span class="cdot"></span><b class="stageModelChip">YOLOv8 · 本地推理</b></span>
           <span class="chip" id="batchStageStatus">等待导入</span>
         </div>
 
@@ -506,7 +530,7 @@
       <div class="stage">
         <div class="stage-top">
           <span class="chip">模式 <b>视频检测</b></span>
-          <span class="chip"><span class="cdot"></span><b>YOLOv8 · 本地推理</b></span>
+          <span class="chip"><span class="cdot"></span><b class="stageModelChip">YOLOv8 · 本地推理</b></span>
           <span class="chip" id="videoStageStatus">等待导入</span>
         </div>
 
@@ -572,7 +596,7 @@
       <div class="stage">
         <div class="stage-top">
           <span class="chip">模式 <b>实时摄像头</b></span>
-          <span class="chip"><span class="cdot"></span><b>YOLOv8 · 本地推理</b></span>
+          <span class="chip"><span class="cdot"></span><b class="stageModelChip">YOLOv8 · 本地推理</b></span>
           <span class="chip" id="camStageStatus">等待开启</span>
         </div>
 
@@ -609,6 +633,7 @@
   </footer>
 
 </div><!-- /app -->
+</div><!-- /app-scroll -->
 
 <script>
 /* ---------------- 公共 ---------------- */
@@ -657,32 +682,99 @@ let localErrorMsg = "";
 const LOCAL_IMG = 512, LOCAL_N = 16128;
 const MODEL_SOURCES = ["./det_v8_fp16.onnx", "./model_fp16.onnx", "./model_fp32.onnx"];
 
-function updateOfflineBar() {
+/* ===== 统一模型状态机（loading / ready / error）+ Cache Storage 缓存 ===== */
+const MODEL_CACHE = 'polyp-models-v1';
+const MODEL_STATE = {
+  det: { status: 'idle', pct: 0, error: '', src: '' },
+  cls: { status: 'idle', pct: 0, error: '', src: '' },
+};
+let detLoadPromise = null, clsLoadPromise = null;
+
+/* 模型权重缓存加载：Cache Storage 命中直接使用；未命中流式下载并写缓存 */
+async function loadModelBuffer(src, onProgress) {
+  try {
+    if ('caches' in window) {
+      const cache = await caches.open(MODEL_CACHE);
+      const hit = await cache.match(src);
+      if (hit) {
+        const buf = await hit.arrayBuffer();
+        onProgress && onProgress(100);
+        console.log('[model] 缓存命中:', src);
+        return { buf, fromCache: true };
+      }
+    }
+  } catch (e) { /* 忽略缓存错误 */ }
+  const resp = await fetch(src, { cache: 'force-cache' });
+  if (!resp.ok) throw new Error('HTTP ' + resp.status);
+  const total = Number(resp.headers.get('Content-Length')) || 0;
+  const reader = resp.body.getReader();
+  const chunks = []; let received = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value); received += value.length;
+    if (total) onProgress && onProgress(Math.min(100, Math.round(received / total * 100)));
+  }
+  if (total && received < total * 0.99) throw new Error('下载不完整 ' + received + '/' + total);
+  const buf = await new Blob(chunks).arrayBuffer();
+  try {
+    if ('caches' in window) {
+      const cache = await caches.open(MODEL_CACHE);
+      await cache.put(src, new Response(buf.slice(0), { headers: { 'Content-Type': 'application/octet-stream' } }));
+    }
+  } catch (e) { /* 缓存写失败不影响使用 */ }
+  return { buf, fromCache: false };
+}
+
+/* 顶部状态胶囊 + Tab 状态徽章 + 右侧舞台模型标签：统一读取 MODEL_STATE */
+function renderModelStatus() {
   const bar = $('offlineBar'), txt = $('offlineText');
+  if (!bar) return;
   bar.style.display = 'flex';
+  const det = MODEL_STATE.det, cls = MODEL_STATE.cls;
+  const chip = $('tabStatus');
+  const setChip = (s) => { if (chip) chip.textContent = s; };
   if (!window.isSecureContext) {
     bar.classList.add('loading');
     txt.innerHTML = '当前为 HTTP 连接，离线缓存与摄像头受限。请改用 <b>https://192.168.1.19:8443</b> 访问并<a href="#" style="color:#D97706">安装信任证书</a>';
+    setChip('YOLOv8 · 本地推理');
     return;
   }
-  if (localReady) {
+  const allReady = det.status === 'ready' && cls.status === 'ready';
+  const anyError = det.status === 'error' || cls.status === 'error';
+  if (allReady) {
     bar.classList.remove('loading');
     txt.innerHTML = '✅ 模型已就绪';
     $('modelBarFill').style.width = '100%';
-  } else if (localLoading) {
+    setChip('YOLOv8 · 模型就绪');
+  } else if (anyError) {
     bar.classList.add('loading');
-    txt.textContent = downloadPct >= 0
-      ? '模型下载中 ' + downloadPct + '%（首次约 40MB，请保持页面开启）'
-      : '模型下载中（首次约 40MB，请保持页面开启）…';
-    $('modelBarFill').style.width = (downloadPct >= 0 ? downloadPct : 4) + '%';
-  } else if (localFailed) {
-    bar.classList.add('loading');
-    txt.innerHTML = '⚠️ 模型加载失败：' + (localErrorMsg || "未知错误") +
-      '　<a href="javascript:location.reload()" style="color:#D97706;font-weight:700">点此重试</a>';
+    const which = det.status === 'error' ? '画框模型' : '分类模型';
+    const err = (det.status === 'error' ? det.error : cls.error) || '';
+    txt.innerHTML = '⚠️ ' + which + '加载失败：' + String(err).slice(0, 60) + ' <a href="#" id="modelRetry" style="color:#D97706;font-weight:700;text-decoration:underline">点此重试</a>';
+    setChip('YOLOv8 · 加载失败');
+    const r = document.getElementById('modelRetry');
+    if (r) r.onclick = (ev) => { ev.preventDefault(); retryModelLoad(); };
   } else {
     bar.classList.add('loading');
-    txt.textContent = '本地推理引擎初始化中…';
+    const parts = [];
+    parts.push(det.status === 'ready' ? '画框就绪' : ('画框 ' + (det.pct || 0) + '%'));
+    parts.push(cls.status === 'ready' ? '分类就绪' : ('分类 ' + (cls.pct || 0) + '%'));
+    txt.textContent = '模型加载中：' + parts.join(' · ');
+    const pct = Math.round(((det.pct || 0) + (cls.pct || 0)) / 2);
+    $('modelBarFill').style.width = pct + '%';
+    setChip('YOLOv8 · 模型加载中 ' + pct + '%');
   }
+  document.querySelectorAll('.stageModelChip').forEach(el => {
+    el.textContent = allReady ? 'YOLOv8 · 模型就绪' : (anyError ? 'YOLOv8 · 加载失败' : 'YOLOv8 · 推理准备中');
+  });
+  refreshClsPanel();
+}
+/* 保留旧函数名（兼容其他调用点） */
+function updateOfflineBar() { renderModelStatus(); }
+function retryModelLoad() {
+  if (MODEL_STATE.det.status === 'error') { detLoadPromise = null; initLocalModel(); }
+  if (MODEL_STATE.cls.status === 'error') { clsLoadPromise = null; initClsModel(); }
 }
 
 function refreshReady() {
@@ -692,53 +784,52 @@ function refreshReady() {
   }
 }
 
-async function initLocalModel() {
-  if (localLoading || localReady) return;
-  localLoading = true; localFailed = false; localErrorMsg = ""; downloadPct = -1;
-  updateOfflineBar();
-  try {
-    if (!(window.ort && ort.InferenceSession)) throw new Error('推理引擎未加载');
-    ort.env.wasm.wasmPaths = './';
-    ort.env.wasm.numThreads = 1;
-    let lastErr = null;
-    for (const src of MODEL_SOURCES) {
-      try {
-        const resp = await fetch(src);
-        if (!resp.ok) throw new Error("下载失败 HTTP " + resp.status);
-        const total = Number(resp.headers.get("Content-Length")) || 0;
-        const reader = resp.body.getReader();
-        const chunks = [];
-        let received = 0;
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          chunks.push(value);
-          received += value.length;
-          if (total > 0) {
-            downloadPct = Math.min(100, Math.round((received / total) * 100));
-            updateOfflineBar();
-          }
+function initLocalModel() {
+  if (detLoadPromise) return detLoadPromise;
+  if (localReady) return Promise.resolve();
+  detLoadPromise = (async () => {
+    const S = MODEL_STATE.det;
+    S.status = 'loading'; S.pct = 0; S.error = '';
+    localLoading = true; localFailed = false; downloadPct = 0; localErrorMsg = '';
+    renderModelStatus();
+    try {
+      if (!(window.ort && ort.InferenceSession)) throw new Error('推理引擎未加载');
+      ort.env.wasm.wasmPaths = './';
+      ort.env.wasm.numThreads = 1;
+      let lastErr = null;
+      for (const src of MODEL_SOURCES) {
+        try {
+          S.pct = 0; renderModelStatus();
+          const { buf, fromCache } = await loadModelBuffer(src, p => {
+            S.pct = p; downloadPct = p; renderModelStatus();
+          });
+          S.src = src;
+          ortSession = await ort.InferenceSession.create(buf, { executionProviders: ['wasm'] });
+          localReady = true; localLoading = false;
+          S.status = 'ready'; S.pct = 100;
+          console.log('[model] 画框模型就绪:', src, fromCache ? '（缓存）' : '（新下载）');
+          break;
+        } catch (err) {
+          lastErr = err;
+          console.warn('[model] 画框模型源失败:', src, err);
         }
-        const buf = await new Blob(chunks).arrayBuffer();
-        ortSession = await ort.InferenceSession.create(buf, { executionProviders: ["wasm"] });
-        localReady = true;
-        break;
-      } catch (err) {
-        lastErr = err;
       }
+      if (!localReady) throw lastErr || new Error('所有画框模型源均加载失败');
+    } catch (err) {
+      localFailed = true; localLoading = false;
+      S.status = 'error'; S.error = (err && err.message) ? err.message : String(err);
+      localErrorMsg = S.error;
+      console.error('[model] 画框模型加载失败:', err);
     }
-    if (!localReady) throw lastErr || new Error("所有模型源均加载失败");
-  } catch (err) {
-    localFailed = true;
-    localErrorMsg = err && err.message ? err.message : String(err);
-    console.error("local model error", err);
-  }
-  localLoading = false;
-  updateOfflineBar();
-  refreshReady();
+    renderModelStatus();
+    refreshReady();
+  })();
+  return detLoadPromise;
 }
 
 function letterboxTensor(bmp, size) {
+  /* 注意：NCHW 平面布局（R 通道全部在前、再 G、再 B），不能写成交错 RGB！
+     曾因交错写入导致模型输入错乱（置信度接近 0）。 */
   const W = bmp.width, H = bmp.height;
   const r = Math.min(size / H, size / W);
   const nw = Math.max(1, Math.round(W * r)), nh = Math.max(1, Math.round(H * r));
@@ -748,9 +839,12 @@ function letterboxTensor(bmp, size) {
   ctx.fillStyle = '#727272'; ctx.fillRect(0, 0, size, size);
   ctx.drawImage(bmp, left, top, nw, nh);
   const imgData = ctx.getImageData(0, 0, size, size).data;
-  const t = new Float32Array(3 * size * size);
-  for (let i = 0, p = 0; i < imgData.length; i += 4, p += 3) {
-    t[p] = imgData[i] / 255; t[p + 1] = imgData[i + 1] / 255; t[p + 2] = imgData[i + 2] / 255;
+  const N = size * size;
+  const t = new Float32Array(3 * N);
+  for (let i = 0, p = 0; i < imgData.length; i += 4, p++) {
+    t[p] = imgData[i] / 255;
+    t[N + p] = imgData[i + 1] / 255;
+    t[2 * N + p] = imgData[i + 2] / 255;
   }
   return { t, r, left, top, W, H };
 }
@@ -847,11 +941,41 @@ function decodeAny(output, r, left, top, W, H, confThr, iouThr) {
   return decodeOutput(output.data, r, left, top, W, H, confThr, iouThr);
 }
 
+/* 取输出中最高置信度候选（用于排查是权重漏检还是解析/阈值问题） */
+function topCandidate(output) {
+  try {
+    const dims = Array.from(output.dims || []);
+    const data = output.data;
+    let topConf = 0, topCls = 0, N;
+    if (dims.length === 3 && dims[1] === 6) {
+      N = dims[2];
+      for (let n = 0; n < N; n++) {
+        const c0 = data[4 * N + n], c1 = data[5 * N + n];
+        const m = Math.max(c0, c1);
+        if (m > topConf) { topConf = m; topCls = c1 > c0 ? 1 : 0; }
+      }
+    } else {
+      N = LOCAL_N;
+      for (let n = 0; n < N; n++) {
+        const o = n * 7;
+        const conf = data[o + 4] * Math.max(data[o + 5], data[o + 6]);
+        if (conf > topConf) { topConf = conf; topCls = data[o + 6] > data[o + 5] ? 1 : 0; }
+      }
+    }
+    return { dims, topConf, topCls, N };
+  } catch (e) { return { dims: [], topConf: 0, topCls: 0, N: 0 }; }
+}
+
 async function localDetect(blob, confVal, iouVal) {
   const bmp = await createImageBitmap(blob);
   const { t, r, left, top, W, H } = letterboxTensor(bmp, LOCAL_IMG);
   const res = await ortSession.run({ images: new ort.Tensor('float32', t, [1, 3, LOCAL_IMG, LOCAL_IMG]) });
-  const detections = decodeAny(res.output0, r, left, top, W, H, confVal, iouVal);
+  const out = res.output0;
+  const dbg = topCandidate(out);
+  console.log('[detect] 输出 dims=' + JSON.stringify(dbg.dims) + ' 最高候选置信度=' + dbg.topConf.toFixed(4) +
+    ' (' + CLASS_NAMES[dbg.topCls] + ') 阈值=' + confVal + ' IoU=' + iouVal);
+  const detections = decodeAny(out, r, left, top, W, H, confVal, iouVal);
+  console.log('[detect] 检出数量=' + detections.length, detections);
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const ctx = c.getContext('2d');
   ctx.drawImage(bmp, 0, 0, W, H);
@@ -868,7 +992,10 @@ async function localDetect(blob, confVal, iouVal) {
     ctx.fillRect(x1, y1 - th - lw, tw + 6, th);
     ctx.fillStyle = '#fff'; ctx.fillText(label, x1 + 3, y1 - lw - 4);
   }
-  return { count: detections.length, detections, annotated: c.toDataURL('image/jpeg', 0.92), width: W, height: H };
+  return {
+    count: detections.length, detections, annotated: c.toDataURL('image/jpeg', 0.92), width: W, height: H,
+    debug: { dims: dbg.dims, topConf: dbg.topConf, topCls: dbg.topCls, confThr: confVal, iouThr: iouVal },
+  };
 }
 
 /* 统一入口：本地推理优先，服务器兜底 */
@@ -888,27 +1015,96 @@ async function detectBoxes(blob, confVal, iouVal) {
 }
 
 /* ---------------- 病变类型分类（14 类） ---------------- */
-let clsSession = null, clsReady = false;
+let clsSession = null, clsReady = false, clsVariant = 'v8';
 const CLS_IMG = 320;
+const CLS_MODEL_SOURCES = ['./cls_v8_fp16.onnx', './cls_fp16.onnx'];
 
-async function initClsModel() {
-  try {
-    for (const src of ['./cls_v8_fp16.onnx', './cls_fp16.onnx']) {
-      try {
-        const resp = await fetch(src);
-        if (!resp.ok) continue;
-        const buf = await resp.arrayBuffer();
-        clsSession = await ort.InferenceSession.create(buf, { executionProviders: ['wasm'] });
-        clsReady = true;
-        break;
-      } catch (e) { /* 尝试下一个 */ }
+function initClsModel() {
+  if (clsLoadPromise) return clsLoadPromise;
+  if (clsReady) return Promise.resolve();
+  clsLoadPromise = (async () => {
+    const S = MODEL_STATE.cls;
+    S.status = 'loading'; S.pct = 0; S.error = '';
+    renderModelStatus();
+    try {
+      let lastErr = null;
+      for (const src of CLS_MODEL_SOURCES) {
+        try {
+          S.pct = 0; renderModelStatus();
+          const { buf, fromCache } = await loadModelBuffer(src, p => {
+            S.pct = p; renderModelStatus();
+          });
+          S.src = src;
+          clsSession = await ort.InferenceSession.create(buf, { executionProviders: ['wasm'] });
+          clsVariant = src.indexOf('v8') >= 0 ? 'v8' : 'v5';
+          clsReady = true; S.status = 'ready'; S.pct = 100;
+          console.log('[model] 分类模型就绪:', src, fromCache ? '（缓存）' : '（新下载）', '变体:', clsVariant);
+          break;
+        } catch (err) {
+          lastErr = err;
+          console.warn('[model] 分类模型源失败:', src, err);
+        }
+      }
+      if (!clsReady) throw lastErr || new Error('所有分类模型源均加载失败');
+    } catch (err) {
+      S.status = 'error'; S.error = (err && err.message) ? err.message : String(err);
+      console.error('[model] 分类模型加载失败:', err);
     }
-  } catch (err) { console.warn('cls model unavailable', err); }
+    renderModelStatus();
+  })();
+  return clsLoadPromise;
+}
+
+/* 分类面板状态（加载中 / 失败重试 / 就绪）—— 与顶部胶囊同一状态源 */
+let pendingClsFile = null, clsRunning = false, clsRunId = 0;
+function refreshClsPanel() {
+  const st = $('clsStatus'), top = $('clsTop'), retry = $('clsRetry');
+  if (!st) return;
+  const S = MODEL_STATE.cls;
+  if (clsReady) {
+    st.style.display = 'none'; retry.style.display = 'none';
+    const shown = $('imgResultWrap') && $('imgResultWrap').style.display !== 'none';
+    if (pendingClsFile && shown && !clsRunning) runClsForCurrent();
+    return;
+  }
+  if (S.status === 'error') {
+    if (top) top.textContent = '';
+    st.style.display = 'block';
+    st.textContent = '⚠️ 分类模型加载失败：' + (S.error || '未知错误');
+    retry.style.display = 'inline-block';
+  } else {
+    st.style.display = 'block';
+    st.textContent = '正在加载分类模型… ' + (S.pct > 0 ? S.pct + '%' : '');
+    retry.style.display = 'none';
+  }
+}
+async function runClsForCurrent() {
+  const file = pendingClsFile;
+  if (!file || !clsReady) return;
+  const my = ++clsRunId;
+  clsRunning = true;
+  const st = $('clsStatus');
+  if (st) st.style.display = 'none';
+  $('clsTop').textContent = '病变类型识别中…';
+  $('clsBars').innerHTML = '';
+  try {
+    const all = await runClassification(file);
+    if (my !== clsRunId) return;
+    $('clsTop').textContent = '';
+    renderCls(all);
+    pendingClsFile = null;
+  } catch (err) {
+    if (my !== clsRunId) return;
+    $('clsTop').textContent = '病变类型识别失败';
+    if (st) { st.style.display = 'block'; st.textContent = '⚠️ ' + (err && err.message ? err.message : err); }
+  }
+  clsRunning = false;
 }
 
 async function runClassification(blob) {
   const bmp = await createImageBitmap(blob);
-  // 与训练一致的预处理：中心裁剪正方形 -> 320x320 -> RGB -> ImageNet 标准化
+  // 与训练一致的预处理：中心裁剪正方形 -> 320x320 -> RGB（NCHW 平面）
+  // 注意：ultralytics 8.4 分类默认 mean=0/std=1（无 ImageNet 标准化）；v8 ONNX 输出已含 Softmax。
   const W = bmp.width, H = bmp.height;
   const m = Math.min(W, H);
   const sx = (W - m) / 2, sy = (H - m) / 2;
@@ -916,21 +1112,30 @@ async function runClassification(blob) {
   const ctx = c.getContext('2d', { willReadFrequently: true });
   ctx.drawImage(bmp, sx, sy, m, m, 0, 0, CLS_IMG, CLS_IMG);
   const d = ctx.getImageData(0, 0, CLS_IMG, CLS_IMG).data;
-  const t = new Float32Array(3 * CLS_IMG * CLS_IMG);
+  const N = CLS_IMG * CLS_IMG;
+  const t = new Float32Array(3 * N);
   const mean = [0.485, 0.456, 0.406], std = [0.229, 0.224, 0.225];
-  for (let i = 0, p = 0; i < d.length; i += 4, p += 3) {
-    t[p] = (d[i] / 255 - mean[0]) / std[0];
-    t[p + 1] = (d[i + 1] / 255 - mean[1]) / std[1];
-    t[p + 2] = (d[i + 2] / 255 - mean[2]) / std[2];
+  const useImageNet = clsVariant !== 'v8';  // 旧的 v5 分类模型仍需 ImageNet 标准化
+  for (let i = 0, p = 0; i < d.length; i += 4, p++) {
+    const r = d[i] / 255, g = d[i + 1] / 255, b = d[i + 2] / 255;
+    t[p] = useImageNet ? (r - mean[0]) / std[0] : r;
+    t[N + p] = useImageNet ? (g - mean[1]) / std[1] : g;
+    t[2 * N + p] = useImageNet ? (b - mean[2]) / std[2] : b;
   }
   const res = await clsSession.run({ images: new ort.Tensor('float32', t, [1, 3, CLS_IMG, CLS_IMG]) });
-  const logits = res.output0.data;
-  let mx = -Infinity;
-  for (const v of logits) if (v > mx) mx = v;
-  let sum = 0;
-  const probs = [];
-  for (const v of logits) { const e = Math.exp(v - mx); probs.push(e); sum += e; }
-  const ranked = probs.map((p, i) => ({ i, conf: p / sum })).sort((a, b) => b.conf - a.conf);
+  const raw = res.output0.data;
+  let ranked;
+  if (clsVariant === 'v8') {
+    // v8 分类 ONNX 最后一层是 Softmax，输出即概率，不能再次 softmax（否则分布被拉平）
+    ranked = Array.from(raw).map((p, i) => ({ i, conf: Number(p) })).sort((a, b) => b.conf - a.conf);
+  } else {
+    let mx = -Infinity;
+    for (const v of raw) if (v > mx) mx = v;
+    let sum = 0;
+    const probs = [];
+    for (const v of raw) { const e = Math.exp(v - mx); probs.push(e); sum += e; }
+    ranked = probs.map((p, i) => ({ i, conf: p / sum })).sort((a, b) => b.conf - a.conf);
+  }
   return ranked.map(r => ({ zh: CLS_CLASSES[r.i].zh, conf: r.conf, color: CLS_CLASSES[r.i].color }));
 }
 
@@ -966,17 +1171,49 @@ $('legendChips').innerHTML = LEGEND_GROUPS.map(g =>
     '<span class="chip"><span class="dot" style="background:' + c.color + '"></span>' + c.zh + '</span>'
   ).join('') + '</div></div>'
 ).join('');
+/* 顶部安全区动态测量：适配系统状态栏 + 宿主/外部导航栏遮挡（刷新/旋转/尺寸变化均重新计算） */
+function measureSafeTop() {
+  let envTop = 0;
+  try {
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:env(safe-area-inset-top, 0px);visibility:hidden;pointer-events:none;';
+    document.body.appendChild(probe);
+    envTop = parseFloat(getComputedStyle(probe).height) || 0;
+    probe.remove();
+  } catch (e) { /* 忽略 */ }
+  const vvTop = (window.visualViewport && window.visualViewport.offsetTop) || 0;
+  const standalone = (window.navigator.standalone === true) || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+  // 独立 App 模式：iPadOS 顶部有半透明标题栏/系统条，额外预留，避免内容被盖住
+  const standalonePad = standalone ? 52 : 0;
+  const offset = Math.max(envTop, vvTop, standalonePad);
+  document.documentElement.style.setProperty('--top-safe-offset', offset + 'px');
+}
+measureSafeTop();
+window.addEventListener('resize', measureSafeTop);
+window.addEventListener('orientationchange', () => setTimeout(measureSafeTop, 120));
+window.addEventListener('load', measureSafeTop);
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', measureSafeTop);
+  window.visualViewport.addEventListener('scroll', measureSafeTop);
+}
+
 initLocalModel();
 initClsModel();
-
-fetch('/api/status').then(r => r.json()).then(d => {
-  if (d.ready) {
-    modelReady = true;
-    refreshReady();
-  }
-}).catch(() => {
-  if (!localReady) $('imgStatus').textContent = '本地推理引擎准备中，请稍候…';
+$('clsRetry').addEventListener('click', () => {
+  if (MODEL_STATE.cls.status === 'error') { clsLoadPromise = null; initClsModel(); }
 });
+
+/* 静态托管（GitHub Pages）没有 /api/status 后端，跳过请求避免 404 */
+if (!/github\.io$/.test(location.hostname)) {
+  fetch('/api/status').then(r => r.json()).then(d => {
+    if (d.ready) {
+      modelReady = true;
+      refreshReady();
+    }
+  }).catch(() => {
+    if (!localReady) $('imgStatus').textContent = '本地推理引擎准备中，请稍候…';
+  });
+}
 
 /* ---------------- 标签切换 ---------------- */
 document.querySelectorAll('.tabs button').forEach(b => {
@@ -1009,8 +1246,7 @@ $('fileClear').addEventListener('click', () => {
 });
 function paintSlider(el) {
   const p = (el.value - el.min) / (el.max - el.min) * 100;
-  el.style.background = 'linear-gradient(to right, var(--teal) ' + p + '%, #E3E9F1 ' + p + '%)';
-  el.style.background = el.style.background.replace('var(--teal)', '#0D9F78');
+  el.style.setProperty('--fill', p + '%');
 }
 $('conf').addEventListener('input', () => { $('confVal').textContent = ($('conf').value/100).toFixed(2); paintSlider($('conf')); });
 $('iou').addEventListener('input', () => { $('iouVal').textContent = ($('iou').value/100).toFixed(2); paintSlider($('iou')); });
@@ -1027,6 +1263,8 @@ function loadFile(f) {
   $('imgEmpty').style.display = 'flex';
   $('imgStageStatus').textContent = '已选择：' + f.name;
   $('imgStatus').textContent = '图片已就绪';
+  pendingClsFile = null; clsRunId++;
+  $('clsStatus').style.display = 'none'; $('clsRetry').style.display = 'none';
 }
 function showResults(data) {
   lastData = data;
@@ -1036,6 +1274,15 @@ function showResults(data) {
   $('count').textContent = data.count === 0
     ? '未检测到出血/息肉框（病变类型识别见下方）'
     : '检测到 ' + data.count + ' 个目标（出血/息肉）';
+  const dbgEl = $('detDebug');
+  if (dbgEl) {
+    if (data.debug) {
+      dbgEl.textContent = '画框原始输出 ' + data.debug.dims.join('×') + ' · 最高候选置信度 ' +
+        Number(data.debug.topConf).toFixed(3) + '（' + CLASS_NAMES[data.debug.topCls] + '）· 当前阈值 ' +
+        Number(data.debug.confThr).toFixed(2);
+      dbgEl.style.display = 'block';
+    } else { dbgEl.style.display = 'none'; }
+  }
   const ul = $('list'); ul.innerHTML = '';
   if (data.count === 0) {
     const li = document.createElement('li'); li.className = 'empty'; li.textContent = '画框模型只识别出血/息肉；其他病变类型请看下方「病变类型识别」'; ul.appendChild(li);
@@ -1049,14 +1296,12 @@ function showResults(data) {
   $('imgResultWrap').style.display = 'flex';
   const clsBox = $('clsResult');
   clsBox.style.display = 'block';
-  if (clsReady && currentFile) {
-    $('clsTop').textContent = '病变类型识别中…';
-    $('clsBars').innerHTML = '';
-    runClassification(currentFile).then(renderCls).catch(() => { $('clsTop').textContent = '病变类型识别失败'; });
-  } else {
-    $('clsTop').textContent = clsReady ? '' : '分类模型加载中…';
-    $('clsBars').innerHTML = '';
-  }
+  pendingClsFile = currentFile;
+  $('clsTop').textContent = '';
+  $('clsBars').innerHTML = '';
+  $('clsChart').innerHTML = '';
+  $('clsChartWrap').style.display = 'none';
+  refreshClsPanel();
 }
 let lastData = null;
 
